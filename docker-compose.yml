@@ -1,0 +1,14 @@
+services:
+  spinvault:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: spinvault
+    restart: unless-stopped
+    ports:
+      - "8443:443"
+      - "8085:80"
+    volumes:
+      - ./certs:/etc/nginx/certs
+    environment:
+      - TZ=America/New_York
