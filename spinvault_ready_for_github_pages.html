@@ -1,0 +1,2659 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpinVault — CD Collection Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            surface: {
+              950: '#090a0f',
+              900: '#10121a',
+              850: '#161923',
+              800: '#1d212e',
+              700: '#282d3e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar and subtle jewel-case sheen effects */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .jewel-case {
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+        inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+        0 8px 20px -6px rgba(0, 0, 0, 0.45);
+    }
+    .jewel-spine {
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.14) 0px,
+        rgba(255, 255, 255, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+    @keyframes scanline {
+      0%, 100% { top: 12%; opacity: 0.4; }
+      50% { top: 86%; opacity: 1; }
+    }
+    .scanner-laser {
+      animation: scanline 2.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-surface-950 dark:text-slate-100 font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[92vw] max-w-md pointer-events-none"></div>
+
+  <!-- Top Sticky App Header -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-surface-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80">
+    <div class="max-w-5xl mx-auto px-4 pt-3 pb-3">
+      <!-- Brand & Action Bar -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5">
+          <!-- Compact Disc SVG Emblem -->
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 p-0.5 shadow-md shadow-amber-500/20 flex items-center justify-center shrink-0">
+            <div class="w-full h-full rounded-[10px] bg-surface-950 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2a10 10 0 0 1 7.07 2.93" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+          <div>
+            <h1 class="text-lg font-extrabold tracking-tight leading-none flex items-center gap-1.5">
+              SpinVault
+              <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">CD</span>
+            </h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Physical Disc Archive</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Theme Toggle -->
+          <button id="theme-toggle" type="button" aria-label="Toggle Theme" class="p-2.5 rounded-xl bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 transition active:scale-95">
+            <svg id="icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg id="icon-moon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+
+          <!-- Data / Backup Button -->
+          <button id="open-data-modal" type="button" aria-label="Import, Export & Settings" class="p-2.5 rounded-xl bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 transition active:scale-95 flex items-center gap-1.5 text-xs font-medium">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span class="hidden sm:inline">Backup</span>
+          </button>
+
+          <!-- Scan Barcode / Cover Button -->
+          <button id="open-scanner-header" type="button" aria-label="Scan Barcode or Cover Art" class="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-surface-850 hover:bg-slate-200 dark:hover:bg-surface-800 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-semibold text-xs sm:text-sm transition active:scale-95 flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+            <span class="hidden xs:inline sm:inline">Scan</span>
+          </button>
+
+          <!-- Primary Add CD Button -->
+          <button id="open-add-modal" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition active:scale-95 flex items-center gap-1.5">
+            <svg class="w-4 h-4 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Add CD</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Stats Strip -->
+      <div class="grid grid-cols-3 gap-2 mb-3">
+        <div class="rounded-xl bg-slate-100/90 dark:bg-surface-900 border border-slate-200/70 dark:border-slate-800/90 px-3 py-2 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">Total Discs</div>
+            <div id="stat-total" class="text-base sm:text-lg font-extrabold font-mono leading-tight">0</div>
+          </div>
+          <div class="w-2 h-6 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+        </div>
+        <div class="rounded-xl bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-emerald-700 dark:text-emerald-400">Originals</div>
+            <div id="stat-originals" class="text-base sm:text-lg font-extrabold font-mono text-emerald-700 dark:text-emerald-300 leading-tight">0</div>
+          </div>
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        </div>
+        <div class="rounded-xl bg-sky-500/10 dark:bg-sky-500/10 border border-sky-500/25 px-3 py-2 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider font-semibold text-sky-700 dark:text-sky-400">Copies / CD-R</div>
+            <div id="stat-copies" class="text-base sm:text-lg font-extrabold font-mono text-sky-700 dark:text-sky-300 leading-tight">0</div>
+          </div>
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+        </div>
+      </div>
+
+      <!-- Instant Search & Sort Bar -->
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="search-input" type="search" placeholder="Search artist, album, track, catalog #..." class="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-100 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500 transition" />
+          <button id="clear-search" type="button" aria-label="Clear search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- View Mode Toggle (Grid / List) -->
+        <button id="view-toggle" type="button" aria-label="Toggle View Layout" class="p-2.5 rounded-xl bg-slate-100 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 transition shrink-0" title="Switch Grid/List View">
+          <svg id="icon-grid" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <svg id="icon-list" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        </button>
+
+        <!-- Sort Select -->
+        <select id="sort-select" aria-label="Sort collection" class="py-2.5 pl-2.5 pr-7 rounded-xl bg-slate-100 dark:bg-surface-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/50 shrink-0">
+          <option value="recent">Recent</option>
+          <option value="slot">Changer Slot</option>
+          <option value="artist">Artist A–Z</option>
+          <option value="album">Album A–Z</option>
+          <option value="year-desc">Year (New)</option>
+          <option value="year-asc">Year (Old)</option>
+        </select>
+      </div>
+
+      <!-- Thumb-Friendly Filter Pills Row -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 pb-0.5">
+        <button data-type-filter="all" class="type-pill active px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950">
+          All Discs
+        </button>
+        <button data-type-filter="Original" class="type-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition bg-slate-100 dark:bg-surface-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800">
+          Originals
+        </button>
+        <button data-type-filter="Copy" class="type-pill px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition bg-slate-100 dark:bg-surface-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800">
+          Copies
+        </button>
+
+        <div class="h-4 w-[1px] bg-slate-300 dark:bg-slate-800 mx-1 shrink-0"></div>
+
+        <!-- Dynamic Changer Unit Filter -->
+        <select id="changer-filter" aria-label="Filter by CD Changer" class="px-2.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 focus:outline-none">
+          <option value="all">All Changers</option>
+        </select>
+
+        <!-- Dynamic Genre Filter -->
+        <select id="genre-filter" aria-label="Filter by Genre" class="px-2.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 focus:outline-none">
+          <option value="all">All Genres</option>
+        </select>
+
+        <!-- Dynamic Decade Filter -->
+        <select id="decade-filter" aria-label="Filter by Decade" class="px-2.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-surface-900 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-800 focus:outline-none">
+          <option value="all">All Decades</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Sample Data Banner (Shown only when sample entries exist) -->
+  <div id="sample-banner" class="hidden bg-amber-500/10 border-b border-amber-500/20">
+    <div class="max-w-5xl mx-auto px-4 py-2 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+        <span class="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+        <span>Viewing pre-loaded sample CDs so you can test the shelf right away.</span>
+      </div>
+      <button id="clear-sample-btn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-200 font-semibold whitespace-nowrap transition">
+        Clear Sample Data
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Collection Container -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-4 pb-24">
+    <!-- Active Filter Result Count -->
+    <div class="flex items-center justify-between mb-3 text-xs text-slate-500 dark:text-slate-400">
+      <span id="results-label">Showing 0 releases</span>
+      <button id="reset-filters-btn" type="button" class="hidden text-amber-600 dark:text-amber-400 font-medium hover:underline">
+        Reset filters
+      </button>
+    </div>
+
+    <!-- CD Grid / List Container -->
+    <div id="cd-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5"></div>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="hidden flex-col items-center justify-center text-center py-16 px-4 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/50 dark:bg-surface-900/40">
+      <div class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-surface-850 flex items-center justify-center mb-3 text-slate-400">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </div>
+      <h3 class="text-base font-bold mb-1">No matching CDs found</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xs mb-4">
+        Try adjusting your search or filter pills, or add a new release to your SpinVault shelf.
+      </p>
+      <button id="empty-add-btn" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition shadow-md shadow-amber-500/20">
+        + Add Your First CD
+      </button>
+    </div>
+  </main>
+
+  <!-- Floating Mobile Quick-Add & Scan Buttons -->
+  <div class="sm:hidden fixed bottom-5 right-5 z-20 flex items-center gap-2.5">
+    <button id="fab-scan-btn" type="button" aria-label="Scan Barcode or Cover" class="w-13 h-13 p-3.5 rounded-2xl bg-surface-900 text-amber-400 border border-amber-500/40 shadow-xl flex items-center justify-center transition active:scale-90">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+    </button>
+    <button id="fab-add-btn" type="button" aria-label="Add CD" class="w-14 h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xl shadow-amber-500/30 flex items-center justify-center transition active:scale-90">
+      <svg class="w-6 h-6 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ADD / EDIT CD + CDDB (MUSICBRAINZ) METADATA LOOKUP DRAWER    -->
+  <!-- ===================================================================== -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white dark:bg-surface-900 w-full max-w-2xl rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="modal-title" class="text-base sm:text-lg font-bold">Add CD to Collection</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Scan a barcode/cover, search CDDB, or enter details manually</p>
+        </div>
+        <button id="close-edit-modal" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-surface-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- Quick Camera Scan Banner inside Add CD Modal -->
+        <button id="open-scanner-in-modal" type="button" class="w-full p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-sky-500/15 hover:from-amber-500/25 hover:to-sky-500/25 border border-amber-500/30 flex items-center justify-between gap-3 transition text-left group">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 group-hover:scale-105 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+            </div>
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                Scan Barcode or Front Cover
+                <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300">Camera / AI</span>
+              </div>
+              <div class="text-[11px] text-slate-600 dark:text-slate-400">Point your phone at a UPC/EAN barcode or snap the cover art</div>
+            </div>
+          </div>
+          <svg class="w-5 h-5 text-amber-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+
+        <!-- CDDB / MusicBrainz Lookup Box -->
+        <div class="rounded-2xl bg-slate-100/90 dark:bg-surface-850 border border-slate-200/90 dark:border-slate-800 p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <label for="cddb-query" class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              CDDB / MusicBrainz Auto-Fill
+            </label>
+            <span class="text-[10px] font-mono text-slate-400">MusicBrainz + CoverArt</span>
+          </div>
+          <div class="flex gap-2">
+            <input id="cddb-query" type="text" placeholder="e.g. Daft Punk Discovery or OK Computer..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-surface-950 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            <button id="cddb-search-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold text-xs sm:text-sm hover:opacity-90 transition shrink-0 flex items-center gap-1.5">
+              <span>Lookup</span>
+            </button>
+          </div>
+
+          <!-- CDDB Results Container -->
+          <div id="cddb-status" class="hidden mt-2.5 text-xs text-slate-500 dark:text-slate-400"></div>
+          <div id="cddb-results" class="hidden mt-3 space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Main CD Form -->
+        <form id="cd-form" class="space-y-4">
+          <input type="hidden" id="field-id" />
+
+          <!-- Disc Type Segmented Toggle ('Original' vs 'Copy') -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Disc Authenticity / Type *</label>
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-surface-950 border border-slate-200 dark:border-slate-800">
+              <label class="cursor-pointer">
+                <input type="radio" name="discType" value="Original" class="peer sr-only" checked />
+                <div class="py-2.5 px-3 rounded-xl text-center text-xs sm:text-sm font-bold transition peer-checked:bg-emerald-500 peer-checked:text-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+                  Original Pressing
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="discType" value="Copy" class="peer sr-only" />
+                <div class="py-2.5 px-3 rounded-xl text-center text-xs sm:text-sm font-bold transition peer-checked:bg-sky-500 peer-checked:text-slate-950 text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1.5">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  Copy / Burned CD-R
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Artist & Album -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="field-artist" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Artist *</label>
+              <input id="field-artist" type="text" required placeholder="e.g. Radiohead" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+            <div>
+              <label for="field-album" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Album Title *</label>
+              <input id="field-album" type="text" required placeholder="e.g. OK Computer" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+          </div>
+
+          <!-- Year, Genre, Label/Catalog -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="field-year" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Release Year</label>
+              <input id="field-year" type="number" min="1900" max="2099" placeholder="1997" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+            <div>
+              <label for="field-genre" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Genre</label>
+              <input id="field-genre" type="text" placeholder="Alternative Rock" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label for="field-label" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Label / Cat #</label>
+              <input id="field-label" type="text" placeholder="Parlophone / 7243..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+          </div>
+
+          <!-- Barcode & Cover Art URL -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="field-barcode" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Barcode (UPC / EAN)</label>
+              <input id="field-barcode" type="text" inputmode="numeric" placeholder="0724385522925" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+            <div>
+              <label for="field-cover" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Cover Art URL</label>
+              <input id="field-cover" type="text" placeholder="https://coverartarchive.org/..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            </div>
+          </div>
+
+          <!-- 400-Disc CD Changer Location (Unit & Slot 1-400) -->
+          <div class="rounded-2xl bg-slate-100/80 dark:bg-surface-950/90 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="18" y2="8"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="6" y1="16" x2="12" y2="16"/></svg>
+                400-Disc Changer Location
+              </span>
+              <span class="text-[10px] font-mono text-slate-400">Optional</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label for="field-changer" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Changer Unit / Deck</label>
+                <input id="field-changer" type="text" list="changer-suggestions" placeholder="e.g. CDP-M555ESL Left" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+                <datalist id="changer-suggestions"></datalist>
+                <div class="flex items-center gap-1.5 mt-1.5">
+                  <button type="button" data-changer-preset="CDP-M555ESL Left" class="changer-preset-btn px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-surface-800 hover:bg-amber-500/20 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 transition">Left</button>
+                  <button type="button" data-changer-preset="CDP-M555ESL Right" class="changer-preset-btn px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-surface-800 hover:bg-amber-500/20 text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 transition">Right</button>
+                </div>
+              </div>
+              <div>
+                <label for="field-slot" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Slot # (1–400)</label>
+                <input id="field-slot" type="number" min="1" max="400" inputmode="numeric" placeholder="1–400" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+              </div>
+            </div>
+            <div id="slot-conflict-warning" class="hidden text-[11px] text-amber-600 dark:text-amber-400 font-medium"></div>
+          </div>
+
+          <!-- Format/Notes -->
+          <div>
+            <label for="field-notes" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Format / Case Notes</label>
+            <input id="field-notes" type="text" placeholder="Jewel case, remaster, FLAC rip..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+          </div>
+
+          <!-- Tracklist -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="field-tracks" class="block text-xs font-semibold text-slate-600 dark:text-slate-300">Tracklist (one track per line)</label>
+              <span id="track-count-hint" class="text-[11px] font-mono text-slate-400">0 tracks</span>
+            </div>
+            <textarea id="field-tracks" rows="4" placeholder="1. Airbag&#10;2. Paranoid Android&#10;3. Subterranean Homesick Alien" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-surface-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500/50"></textarea>
+          </div>
+        </form>
+      </div>
+
+      <!-- Sticky Modal Footer -->
+      <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-surface-950/80 flex items-center justify-end gap-2.5 shrink-0">
+        <button id="cancel-edit-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-200/80 dark:bg-surface-800 text-slate-700 dark:text-slate-300 font-semibold text-xs sm:text-sm hover:opacity-90 transition">
+          Cancel
+        </button>
+        <button id="save-cd-btn" type="submit" form="cd-form" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition">
+          Save Disc
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: INSPECT CD DETAIL DRAWER                                     -->
+  <!-- ===================================================================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white dark:bg-surface-900 w-full max-w-xl rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Top Bar -->
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <span class="text-xs font-mono uppercase tracking-wider text-slate-400">Disc Inspector</span>
+        <button id="close-detail-modal" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-surface-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Content -->
+      <div id="detail-content" class="p-5 overflow-y-auto space-y-5"></div>
+
+      <!-- Action Footer -->
+      <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-surface-950/80 flex items-center justify-between gap-2 shrink-0">
+        <button id="detail-delete-btn" type="button" class="px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-semibold text-xs transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span id="detail-delete-label">Delete</span>
+        </button>
+
+        <button id="detail-edit-btn" type="button" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          <span>Edit Disc</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: DATA BACKUP, EXPORT & IMPORT MODAL                           -->
+  <!-- ===================================================================== -->
+  <div id="data-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white dark:bg-surface-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">Collection Backup & Data</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Export or restore your CD library anytime</p>
+        </div>
+        <button id="close-data-modal" type="button" class="p-2 rounded-xl bg-slate-100 dark:bg-surface-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <!-- Export Section -->
+        <div class="space-y-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Export Library</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="export-json-btn" type="button" class="p-3 rounded-2xl bg-slate-100 dark:bg-surface-850 hover:border-amber-500/50 border border-slate-200 dark:border-slate-800 text-left transition">
+              <div class="font-bold text-xs sm:text-sm mb-0.5">Export JSON</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Full backup with tracklists</div>
+            </button>
+            <button id="export-csv-btn" type="button" class="p-3 rounded-2xl bg-slate-100 dark:bg-surface-850 hover:border-amber-500/50 border border-slate-200 dark:border-slate-800 text-left transition">
+              <div class="font-bold text-xs sm:text-sm mb-0.5">Export CSV</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Open in Excel / Sheets</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Import Section -->
+        <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Bulk Import (CSV or JSON)</div>
+            <button id="download-csv-template-btn" type="button" class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline">
+              Download CSV Template
+            </button>
+          </div>
+          <label class="flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-amber-500/60 cursor-pointer bg-slate-50 dark:bg-surface-950/60 transition text-center">
+            <svg class="w-6 h-6 text-amber-500 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="text-xs font-semibold">Tap to choose .csv or .json file</span>
+            <span class="text-[10px] text-slate-400 mt-0.5">Supports SpinVault exports, Discology CSVs, or custom spreadsheets</span>
+            <input id="import-file-input" type="file" accept=".csv,.json,text/csv,application/json" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Restore Sample Data -->
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Need demo discs again?</span>
+          <button id="restore-samples-btn" type="button" class="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline">
+            Load Sample CDs
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: DUAL-MODE CAMERA SCANNER (BARCODE & COVER ART AI)            -->
+  <!-- ===================================================================== -->
+  <div id="scanner-modal" class="fixed inset-0 z-[60] hidden items-end sm:items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4">
+    <div class="bg-surface-900 text-slate-100 w-full max-w-lg rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-800 shadow-2xl max-h-[94vh] flex flex-col overflow-hidden">
+      <!-- Scanner Header -->
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <h2 class="text-sm sm:text-base font-bold">CD Optical Scanner</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="torch-toggle-btn" type="button" aria-label="Toggle Flashlight" class="hidden px-2.5 py-1.5 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-300 border border-slate-700 text-xs font-semibold items-center gap-1 transition">
+            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span id="torch-label">Flash</span>
+          </button>
+          <button id="close-scanner-modal" type="button" class="p-2 rounded-xl bg-surface-800 text-slate-400 hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="px-5 pt-3.5 shrink-0">
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-surface-950 border border-slate-800">
+          <button id="mode-barcode-btn" type="button" class="py-2 px-3 rounded-xl text-xs font-bold transition bg-amber-500 text-slate-950 flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14"/></svg>
+            <span>Barcode (UPC/EAN)</span>
+          </button>
+          <button id="mode-cover-btn" type="button" class="py-2 px-3 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            <span>Identify Cover Art</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Scanner Body -->
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Live Camera Viewfinder Box -->
+        <div class="relative w-full aspect-[4/3] rounded-2xl bg-black border border-slate-800 overflow-hidden flex items-center justify-center">
+          <video id="scanner-video" playsinline autoplay muted class="w-full h-full object-cover"></video>
+          <canvas id="scanner-canvas" class="hidden"></canvas>
+
+          <!-- Barcode Viewfinder Reticle -->
+          <div id="overlay-barcode" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6">
+            <div class="w-full max-w-[270px] h-28 rounded-xl border-2 border-amber-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.52)] relative overflow-hidden">
+              <div class="scanner-laser absolute left-2 right-2 h-0.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></div>
+            </div>
+            <span class="mt-3 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-slate-200 backdrop-blur-md">
+              Align back-cover UPC / EAN barcode inside frame
+            </span>
+          </div>
+
+          <!-- Jewel Case Cover Viewfinder Reticle -->
+          <div id="overlay-cover" class="hidden absolute inset-0 pointer-events-none flex-col items-center justify-center p-5">
+            <div class="w-48 h-48 sm:w-52 sm:h-52 rounded-xl border-2 border-sky-400/85 shadow-[0_0_0_9999px_rgba(0,0,0,0.52)] relative flex">
+              <div class="w-2.5 h-full border-r border-sky-400/40 bg-sky-400/10"></div>
+              <div class="flex-1 flex items-end justify-center pb-2">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-sky-300/90 bg-black/60 px-2 py-0.5 rounded">Front Jewel Case</span>
+              </div>
+            </div>
+            <span class="mt-2.5 px-3 py-1 rounded-full bg-black/75 text-[11px] font-medium text-slate-200 backdrop-blur-md">
+              Frame the CD front cover & tap Snap Cover
+            </span>
+          </div>
+
+          <!-- Camera Unavailable / Fallback State -->
+          <div id="camera-fallback-box" class="hidden absolute inset-0 bg-surface-950/95 p-5 flex-col items-center justify-center text-center">
+            <svg class="w-9 h-9 text-slate-500 mb-2" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            <p id="camera-error-msg" class="text-xs text-slate-300 font-medium max-w-xs mb-3">
+              Live camera preview is unavailable in this browser or permission was denied.
+            </p>
+            <label class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition shadow-md">
+              Take Photo / Upload Image
+              <input id="scanner-file-input-fallback" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Status & Diagnostics Banner -->
+        <div id="scanner-status-bar" class="rounded-xl bg-surface-950 border border-slate-800 px-3.5 py-2.5 text-xs text-slate-300 flex items-center justify-between gap-2">
+          <span id="scanner-status-text">Initializing camera...</span>
+          <span id="detector-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0"></span>
+        </div>
+
+        <!-- Mode A Controls: Barcode Manual/Fallback + Simulate -->
+        <div id="barcode-controls" class="space-y-3">
+          <div class="flex gap-2">
+            <input id="manual-barcode-input" type="text" inputmode="numeric" placeholder="Or type/paste UPC/EAN digits (e.g. 0724384960629)" class="flex-1 px-3.5 py-2.5 rounded-xl bg-surface-950 border border-slate-800 text-xs sm:text-sm font-mono text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500/50" />
+            <button id="manual-barcode-lookup-btn" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm transition shrink-0">
+              Lookup
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <label class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>Scan From Photo</span>
+              <input id="barcode-photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+
+            <button id="simulate-barcode-btn" type="button" class="px-3 py-2 rounded-xl bg-surface-800 hover:bg-surface-700 text-amber-400 border border-amber-500/25 text-xs font-mono font-semibold transition">
+              Simulate Sample Barcode
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode B Controls: Cover Art Snap & AI Vision Recognition -->
+        <div id="cover-controls" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="snap-cover-btn" type="button" class="py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md shadow-sky-500/20 transition flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>Snap & Identify</span>
+            </button>
+
+            <label class="py-3 px-4 rounded-xl bg-surface-800 hover:bg-surface-700 text-slate-200 border border-slate-700 font-semibold text-xs sm:text-sm cursor-pointer transition flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Upload Photo</span>
+              <input id="cover-photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Option to keep snapped photo as cover art -->
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="use-snapped-cover-checkbox" type="checkbox" class="rounded border-slate-700 bg-surface-950 text-amber-500 focus:ring-amber-500" />
+            <span>Use my snapped photo as the cover image (instead of Cover Art Archive)</span>
+          </label>
+        </div>
+
+        <!-- Scanner Lookup Results Area -->
+        <div id="scanner-results-area" class="hidden space-y-2 pt-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * SpinVault — Personal CD Collection Tracker
+     * Self-contained local-first application with MusicBrainz + Cover Art Archive lookup.
+     */
+    (function () {
+      const STORAGE_KEY = 'spinVault_cd_collection_v1';
+      const THEME_KEY = 'spinVault_theme_v1';
+      const VIEW_KEY = 'spinVault_view_v1';
+
+      // Pre-populated sample collection so the shelf looks rich immediately
+      const SAMPLE_CDS = [
+        {
+          id: 'sample-1',
+          isSample: true,
+          artist: 'Daft Punk',
+          album: 'Discovery',
+          discType: 'Original',
+          year: 2001,
+          genre: 'Electronic / French House',
+          label: 'Virgin / 7243 8 49606 2 9',
+          barcode: '724384960629',
+          changer: 'CDP-M555ESL Left',
+          slot: 1,
+          notes: 'Original EU jewel case pressing with Daft Club card',
+          coverUrl: 'https://coverartarchive.org/release/0e276c21-6c6e-41d0-9168-059f029f5e6e/front-250',
+          tracks: [
+            '1. One More Time',
+            '2. Aerodynamic',
+            '3. Digital Love',
+            '4. Harder, Better, Faster, Stronger',
+            '5. Crescendolls',
+            '6. Nightvision',
+            '7. Superheroes',
+            '8. High Life',
+            '9. Something About Us',
+            '10. Voyager',
+            '11. Veridis Quo',
+            '12. Short Circuit',
+            '13. Face to Face',
+            '14. Too Long'
+          ],
+          createdAt: Date.now() - 400000
+        },
+        {
+          id: 'sample-2',
+          isSample: true,
+          artist: 'Radiohead',
+          album: 'OK Computer',
+          discType: 'Original',
+          year: 1997,
+          genre: 'Alternative Rock',
+          label: 'Parlophone / 7243 8 55229 2 5',
+          barcode: '724385522925',
+          changer: 'CDP-M555ESL Left',
+          slot: 42,
+          notes: '1997 UK pressing, mint booklet',
+          coverUrl: 'https://coverartarchive.org/release/b1392450-e666-3926-a536-22c65f834433/front-250',
+          tracks: [
+            '1. Airbag',
+            '2. Paranoid Android',
+            '3. Subterranean Homesick Alien',
+            '4. Exit Music (For a Film)',
+            '5. Let Down',
+            '6. Karma Police',
+            '7. Fitter Happier',
+            '8. Electioneering',
+            '9. Climbing Up the Walls',
+            '10. No Surprises',
+            '11. Lucky',
+            '12. The Tourist'
+          ],
+          createdAt: Date.now() - 300000
+        },
+        {
+          id: 'sample-3',
+          isSample: true,
+          artist: 'Miles Davis',
+          album: 'Kind of Blue',
+          discType: 'Copy',
+          year: 1959,
+          genre: 'Jazz',
+          label: 'Columbia / CK 64935 (CD-R)',
+          barcode: '074646493526',
+          changer: 'CDP-M555ESL Right',
+          slot: 108,
+          notes: 'Burned from 1997 Legacy remaster for car deck',
+          coverUrl: 'https://coverartarchive.org/release/8f7c3386-93c3-36a6-a32f-4c0c2072f295/front-250',
+          tracks: [
+            '1. So What',
+            '2. Freddie Freeloader',
+            '3. Blue in Green',
+            '4. All Blues',
+            '5. Flamenco Sketches'
+          ],
+          createdAt: Date.now() - 200000
+        },
+        {
+          id: 'sample-4',
+          isSample: true,
+          artist: 'Portishead',
+          album: 'Dummy',
+          discType: 'Copy',
+          year: 1994,
+          genre: 'Trip Hop',
+          label: 'Go! Beat / 828 522-2 (Backup)',
+          barcode: '731452325129',
+          changer: '',
+          slot: '',
+          notes: 'Verbatim CD-R backup in slimline case',
+          coverUrl: 'https://coverartarchive.org/release/5670671e-34f4-3121-9850-4673f8498761/front-250',
+          tracks: [
+            '1. Mysterons',
+            '2. Sour Times',
+            '3. Strangers',
+            '4. It Could Be Sweet',
+            '5. Wandering Star',
+            '6. It\'s a Fire',
+            '7. Numb',
+            '8. Roads',
+            '9. Pedestal',
+            '10. Biscuit',
+            '11. Glory Box'
+          ],
+          createdAt: Date.now() - 100000
+        }
+      ];
+
+      // Application State
+      let collection = [];
+      let state = {
+        search: '',
+        typeFilter: 'all',
+        changerFilter: 'all',
+        genreFilter: 'all',
+        decadeFilter: 'all',
+        sort: 'recent',
+        viewMode: localStorage.getItem(VIEW_KEY) || 'grid',
+        activeDetailId: null,
+        deleteConfirmPending: false
+      };
+
+      // DOM References
+      const cdContainer = document.getElementById('cd-container');
+      const emptyState = document.getElementById('empty-state');
+      const resultsLabel = document.getElementById('results-label');
+      const resetFiltersBtn = document.getElementById('reset-filters-btn');
+      const sampleBanner = document.getElementById('sample-banner');
+
+      // Initialize App
+      function init() {
+        initTheme();
+        loadCollection();
+        bindEvents();
+        render();
+      }
+
+      // Theme Setup
+      function initTheme() {
+        const savedTheme = localStorage.getItem(THEME_KEY);
+        if (savedTheme === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      }
+
+      // Load & Save Collection in localStorage
+      function loadCollection() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw === null) {
+            collection = JSON.parse(JSON.stringify(SAMPLE_CDS));
+            saveCollection();
+          } else {
+            collection = JSON.parse(raw) || [];
+          }
+        } catch (err) {
+          console.error('Error loading collection:', err);
+          collection = [];
+        }
+      }
+
+      function saveCollection() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(collection));
+        } catch (err) {
+          showToast('Storage warning: Could not save locally.', 'error');
+        }
+      }
+
+      // Toast Notification Helper
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const colors = type === 'error'
+          ? 'bg-rose-600 text-white border-rose-500'
+          : type === 'info'
+            ? 'bg-slate-800 text-white border-slate-700'
+            : 'bg-emerald-600 text-white border-emerald-500';
+
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-xl text-xs font-semibold flex items-center justify-between gap-2 transition-all duration-300 translate-y-[-10px] opacity-0 ${colors}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-[-10px]', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-[-10px]');
+          setTimeout(() => toast.remove(), 300);
+        }, 3000);
+      }
+
+      // Generate Deterministic Fallback Cover SVG Data URI (or inline SVG element)
+      function getFallbackArtworkHTML(artist, album, sizeClass = 'w-full h-full') {
+        const initials = ((artist || '?')[0] + (album || '?')[0]).toUpperCase();
+        let hash = 0;
+        const str = `${artist}-${album}`;
+        for (let i = 0; i < str.length; i++) {
+          hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const hue = Math.abs(hash) % 360;
+        return `
+          <div class="${sizeClass} flex flex-col items-center justify-center p-3 text-center select-none relative overflow-hidden"
+               style="background: radial-gradient(circle at 30% 25%, hsl(${hue}, 45%, 26%), hsl(${(hue + 35) % 360}, 35%, 12%));">
+            <svg class="w-12 h-12 text-white/20 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="10"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span class="font-mono text-xs font-bold tracking-widest text-white/75">${escapeHTML(initials)}</span>
+          </div>
+        `;
+      }
+
+      function escapeHTML(str) {
+        if (!str) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // Update Stats & Dynamic Filter Dropdowns
+      function updateStatsAndFilters() {
+        const total = collection.length;
+        const originals = collection.filter(c => c.discType === 'Original').length;
+        const copies = collection.filter(c => c.discType === 'Copy').length;
+
+        document.getElementById('stat-total').textContent = total;
+        document.getElementById('stat-originals').textContent = originals;
+        document.getElementById('stat-copies').textContent = copies;
+
+        const hasSamples = collection.some(c => c.isSample);
+        sampleBanner.classList.toggle('hidden', !hasSamples);
+
+        const changerSelect = document.getElementById('changer-filter');
+        const changerDatalist = document.getElementById('changer-suggestions');
+        const currentChanger = state.changerFilter;
+        const changers = [...new Set(collection.map(c => (c.changer || '').trim()).filter(Boolean))].sort();
+        changerSelect.innerHTML = `<option value="all">All Changers (${changers.length})</option>` +
+          `<option value="__unassigned__">Unassigned / Shelf</option>` +
+          changers.map(ch => `<option value="${escapeHTML(ch)}">${escapeHTML(ch)}</option>`).join('');
+        changerSelect.value = (currentChanger === '__unassigned__' || changers.includes(currentChanger)) ? currentChanger : 'all';
+        state.changerFilter = changerSelect.value;
+        if (changerDatalist) {
+          changerDatalist.innerHTML = changers.map(ch => `<option value="${escapeHTML(ch)}"></option>`).join('');
+        }
+
+        const genreSelect = document.getElementById('genre-filter');
+        const currentGenre = state.genreFilter;
+        const genres = [...new Set(collection.map(c => (c.genre || '').trim()).filter(Boolean))].sort();
+        genreSelect.innerHTML = `<option value="all">All Genres (${genres.length})</option>` +
+          genres.map(g => `<option value="${escapeHTML(g)}">${escapeHTML(g)}</option>`).join('');
+        genreSelect.value = genres.includes(currentGenre) ? currentGenre : 'all';
+        state.genreFilter = genreSelect.value;
+
+        const decadeSelect = document.getElementById('decade-filter');
+        const currentDecade = state.decadeFilter;
+        const decades = [...new Set(
+          collection
+            .map(c => parseInt(c.year, 10))
+            .filter(y => !isNaN(y) && y >= 1900)
+            .map(y => `${Math.floor(y / 10) * 10}s`)
+        )].sort();
+        decadeSelect.innerHTML = `<option value="all">All Decades</option>` +
+          decades.map(d => `<option value="${d}">${d}</option>`).join('');
+        decadeSelect.value = decades.includes(currentDecade) ? currentDecade : 'all';
+        state.decadeFilter = decadeSelect.value;
+      }
+
+      // Filter and Sort Logic
+      function getFilteredCollection() {
+        const q = state.search.trim().toLowerCase();
+
+        return collection
+          .filter(item => {
+            if (state.typeFilter !== 'all' && item.discType !== state.typeFilter) return false;
+            if (state.changerFilter !== 'all') {
+              const ch = (item.changer || '').trim();
+              if (state.changerFilter === '__unassigned__') {
+                if (ch || item.slot) return false;
+              } else if (ch !== state.changerFilter) {
+                return false;
+              }
+            }
+            if (state.genreFilter !== 'all' && (item.genre || '').trim() !== state.genreFilter) return false;
+            if (state.decadeFilter !== 'all') {
+              const yr = parseInt(item.year, 10);
+              const dec = !isNaN(yr) ? `${Math.floor(yr / 10) * 10}s` : '';
+              if (dec !== state.decadeFilter) return false;
+            }
+            if (q) {
+              const slotQuery = item.slot ? `slot ${item.slot} #${item.slot}` : '';
+              const hay = [
+                item.artist,
+                item.album,
+                item.genre,
+                item.label,
+                item.barcode,
+                item.changer,
+                slotQuery,
+                item.notes,
+                item.year,
+                ...(item.tracks || [])
+              ].join(' ').toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            switch (state.sort) {
+              case 'slot': {
+                const chA = (a.changer || 'zzz').toLowerCase();
+                const chB = (b.changer || 'zzz').toLowerCase();
+                if (chA !== chB) return chA.localeCompare(chB);
+                const sA = parseInt(a.slot, 10) || 9999;
+                const sB = parseInt(b.slot, 10) || 9999;
+                return sA - sB || (a.artist || '').localeCompare(b.artist || '');
+              }
+              case 'artist':
+                return (a.artist || '').localeCompare(b.artist || '') || (a.album || '').localeCompare(b.album || '');
+              case 'album':
+                return (a.album || '').localeCompare(b.album || '');
+              case 'year-desc':
+                return (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0);
+              case 'year-asc':
+                return (parseInt(a.year, 10) || 9999) - (parseInt(b.year, 10) || 9999);
+              case 'recent':
+              default:
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            }
+          });
+      }
+
+      // Render Main Grid / List
+      function render() {
+        updateStatsAndFilters();
+        const items = getFilteredCollection();
+
+        document.getElementById('icon-grid').classList.toggle('hidden', state.viewMode === 'grid');
+        document.getElementById('icon-list').classList.toggle('hidden', state.viewMode === 'list');
+
+        resultsLabel.textContent = `Showing ${items.length} of ${collection.length} release${collection.length === 1 ? '' : 's'}`;
+        const isFiltered = state.search || state.typeFilter !== 'all' || state.changerFilter !== 'all' || state.genreFilter !== 'all' || state.decadeFilter !== 'all';
+        resetFiltersBtn.classList.toggle('hidden', !isFiltered);
+
+        if (items.length === 0) {
+          cdContainer.innerHTML = '';
+          cdContainer.classList.add('hidden');
+          emptyState.classList.remove('hidden');
+          emptyState.classList.add('flex');
+          return;
+        }
+
+        emptyState.classList.add('hidden');
+        emptyState.classList.remove('flex');
+        cdContainer.classList.remove('hidden');
+
+        if (state.viewMode === 'grid') {
+          cdContainer.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5';
+          cdContainer.innerHTML = items.map(renderGridCard).join('');
+        } else {
+          cdContainer.className = 'flex flex-col gap-2.5';
+          cdContainer.innerHTML = items.map(renderListCard).join('');
+        }
+      }
+
+      function renderBadgeHTML(discType) {
+        if (discType === 'Original') {
+          return `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-500 text-slate-950 shadow-sm">Original</span>`;
+        }
+        return `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-sky-400 text-slate-950 shadow-sm">Copy</span>`;
+      }
+
+      function formatChangerLocation(item, compact = false) {
+        const ch = (item.changer || '').trim();
+        const sl = item.slot !== '' && item.slot !== null && item.slot !== undefined ? String(item.slot).trim() : '';
+        if (!ch && !sl) return '';
+        if (compact) {
+          return ch && sl ? `${ch} • #${sl}` : (sl ? `Slot #${sl}` : ch);
+        }
+        return ch && sl ? `${ch} — Slot #${sl}` : (sl ? `Slot #${sl}` : ch);
+      }
+
+      function renderGridCard(item) {
+        const trackCount = (item.tracks || []).length;
+        const locationLabel = formatChangerLocation(item, true);
+        return `
+          <article data-id="${escapeHTML(item.id)}" class="cd-card group cursor-pointer rounded-2xl bg-white dark:bg-surface-900 border border-slate-200/80 dark:border-slate-800/90 hover:border-amber-500/50 dark:hover:border-amber-500/50 overflow-hidden transition-all duration-200 active:scale-[0.98] flex flex-col shadow-sm">
+            <div class="relative aspect-square w-full bg-slate-900 overflow-hidden jewel-case flex">
+              <div class="w-2.5 h-full bg-black/55 border-r border-white/10 jewel-spine shrink-0 z-10"></div>
+              <div class="relative flex-1 h-full overflow-hidden">
+                ${item.coverUrl
+                  ? `<img src="${escapeHTML(item.coverUrl)}" alt="${escapeHTML(item.album)} cover" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                     <div style="display:none;" class="w-full h-full">${getFallbackArtworkHTML(item.artist, item.album)}</div>`
+                  : getFallbackArtworkHTML(item.artist, item.album)
+                }
+                <div class="absolute top-2 right-2 z-10">
+                  ${renderBadgeHTML(item.discType)}
+                </div>
+                <div class="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between gap-1 pointer-events-none">
+                  ${item.year ? `<span class="px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-mono font-semibold text-white/90">${escapeHTML(item.year)}</span>` : '<span></span>'}
+                  ${item.slot ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/90 text-slate-950 text-[10px] font-mono font-extrabold shadow-sm">#${escapeHTML(item.slot)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 flex-1 flex flex-col justify-between">
+              <div>
+                <h3 class="font-bold text-xs sm:text-sm leading-snug line-clamp-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition">${escapeHTML(item.album)}</h3>
+                <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-1 mt-0.5">${escapeHTML(item.artist)}</p>
+                ${locationLabel ? `<div class="mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[10px] font-mono font-semibold text-amber-700 dark:text-amber-300 max-w-full truncate">${escapeHTML(locationLabel)}</div>` : ''}
+              </div>
+              <div class="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                <span class="truncate max-w-[65%]">${escapeHTML(item.genre || 'CD')}</span>
+                <span>${trackCount > 0 ? `${trackCount} trk` : ''}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      function renderListCard(item) {
+        const trackCount = (item.tracks || []).length;
+        const locationLabel = formatChangerLocation(item, true);
+        return `
+          <article data-id="${escapeHTML(item.id)}" class="cd-card group cursor-pointer rounded-2xl bg-white dark:bg-surface-900 border border-slate-200/80 dark:border-slate-800/90 hover:border-amber-500/50 p-2.5 flex items-center gap-3 transition active:scale-[0.99]">
+            <div class="w-14 h-14 rounded-xl overflow-hidden bg-slate-900 shrink-0 relative jewel-case flex">
+              <div class="w-1.5 h-full bg-black/55 border-r border-white/10 jewel-spine shrink-0"></div>
+              <div class="flex-1 h-full overflow-hidden">
+                ${item.coverUrl
+                  ? `<img src="${escapeHTML(item.coverUrl)}" alt="${escapeHTML(item.album)}" loading="lazy" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                     <div style="display:none;" class="w-full h-full">${getFallbackArtworkHTML(item.artist, item.album)}</div>`
+                  : getFallbackArtworkHTML(item.artist, item.album)
+                }
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <h3 class="font-bold text-sm truncate group-hover:text-amber-500 transition">${escapeHTML(item.album)}</h3>
+                ${renderBadgeHTML(item.discType)}
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">${escapeHTML(item.artist)}</p>
+              <div class="flex items-center flex-wrap gap-2 text-[11px] text-slate-400 font-mono mt-1">
+                ${locationLabel ? `<span class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 font-semibold">${escapeHTML(locationLabel)}</span>` : ''}
+                ${item.year ? `<span>${escapeHTML(item.year)}</span>` : ''}
+                ${item.genre ? `<span>• ${escapeHTML(item.genre)}</span>` : ''}
+                ${trackCount ? `<span>• ${trackCount} tracks</span>` : ''}
+              </div>
+            </div>
+
+            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+          </article>
+        `;
+      }
+
+      // ===================================================================
+      // MODAL 1: ADD / EDIT CD & MUSICBRAINZ CDDB LOOKUP
+      // ===================================================================
+      const editModal = document.getElementById('edit-modal');
+      const cdForm = document.getElementById('cd-form');
+
+      function openEditModal(cdToEdit = null) {
+        cdForm.reset();
+        document.getElementById('cddb-results').innerHTML = '';
+        document.getElementById('cddb-results').classList.add('hidden');
+        document.getElementById('cddb-status').classList.add('hidden');
+        document.getElementById('cddb-query').value = '';
+
+        if (cdToEdit) {
+          document.getElementById('modal-title').textContent = 'Edit CD Entry';
+          document.getElementById('field-id').value = cdToEdit.id;
+          const radio = cdForm.querySelector(`input[name="discType"][value="${cdToEdit.discType}"]`);
+          if (radio) radio.checked = true;
+          document.getElementById('field-artist').value = cdToEdit.artist || '';
+          document.getElementById('field-album').value = cdToEdit.album || '';
+          document.getElementById('field-year').value = cdToEdit.year || '';
+          document.getElementById('field-genre').value = cdToEdit.genre || '';
+          document.getElementById('field-label').value = cdToEdit.label || '';
+          document.getElementById('field-barcode').value = cdToEdit.barcode || '';
+          document.getElementById('field-cover').value = cdToEdit.coverUrl || '';
+          document.getElementById('field-changer').value = cdToEdit.changer || '';
+          document.getElementById('field-slot').value = cdToEdit.slot || '';
+          document.getElementById('field-notes').value = cdToEdit.notes || '';
+          document.getElementById('field-tracks').value = (cdToEdit.tracks || []).join('\n');
+        } else {
+          document.getElementById('modal-title').textContent = 'Add CD to Collection';
+          document.getElementById('field-id').value = '';
+          cdForm.querySelector('input[name="discType"][value="Original"]').checked = true;
+        }
+
+        checkSlotConflict();
+        updateTrackCountHint();
+        editModal.classList.remove('hidden');
+        editModal.classList.add('flex');
+      }
+
+      function closeEditModal() {
+        editModal.classList.add('hidden');
+        editModal.classList.remove('flex');
+      }
+
+      function updateTrackCountHint() {
+        const hintEl = document.getElementById('track-count-hint');
+        const tracksTextarea = document.getElementById('field-tracks');
+        if (!hintEl || !tracksTextarea) return;
+        const count = tracksTextarea.value
+          .split('\n')
+          .map(t => t.trim())
+          .filter(Boolean).length;
+        hintEl.textContent = `${count} track${count === 1 ? '' : 's'}`;
+      }
+
+      async function searchMusicBrainz() {
+        const queryInput = document.getElementById('cddb-query');
+        const statusEl = document.getElementById('cddb-status');
+        const resultsEl = document.getElementById('cddb-results');
+        const q = (queryInput?.value || '').trim();
+
+        if (!q) {
+          showToast('Enter an artist or album name to search.', 'info');
+          return;
+        }
+
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = `Searching MusicBrainz for "${q}"...`;
+        resultsEl.classList.add('hidden');
+        resultsEl.innerHTML = '';
+
+        try {
+          const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=8`;
+          const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const releases = data.releases || [];
+
+          if (releases.length === 0) {
+            statusEl.textContent = `No releases found for "${q}".`;
+            return;
+          }
+
+          statusEl.textContent = `Select a release to auto-fill metadata (${releases.length} shown):`;
+          resultsEl.classList.remove('hidden');
+          resultsEl.innerHTML = releases.map(rel => {
+            const artist = (rel['artist-credit'] || []).map(ac => ac.name || (ac.artist && ac.artist.name)).filter(Boolean).join(', ') || 'Unknown Artist';
+            const title = rel.title || 'Untitled';
+            const year = rel.date ? rel.date.slice(0, 4) : '';
+            const country = rel.country || '';
+            const labelInfo = (rel['label-info'] || [])[0];
+            const labelName = labelInfo && labelInfo.label ? labelInfo.label.name : '';
+            const catNo = labelInfo && labelInfo['catalog-number'] ? labelInfo['catalog-number'] : '';
+            const coverThumb = `https://coverartarchive.org/release/${rel.id}/front-250`;
+
+            return `
+              <button type="button" data-mbid="${rel.id}" class="mb-result-item w-full text-left p-2.5 rounded-xl bg-white dark:bg-surface-900 hover:bg-amber-500/10 border border-slate-200 dark:border-slate-800 hover:border-amber-500/50 flex items-center gap-3 transition">
+                <img src="${coverThumb}" alt="" class="w-11 h-11 rounded-lg object-cover bg-slate-800 shrink-0" onerror="this.src='https://placehold.co/80x80/1d212e/94a3b8?text=CD'" />
+                <div class="flex-1 min-w-0">
+                  <div class="font-bold text-xs truncate">${escapeHTML(title)}</div>
+                  <div class="text-[11px] text-amber-600 dark:text-amber-400 truncate">${escapeHTML(artist)}</div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                    ${year}${country ? ` • ${country}` : ''}${labelName ? ` • ${escapeHTML(labelName)}` : ''}${catNo ? ` (${escapeHTML(catNo)})` : ''}
+                  </div>
+                </div>
+                <span class="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-[10px] shrink-0">Fill</span>
+              </button>
+            `;
+          }).join('');
+        } catch (err) {
+          console.error('MusicBrainz search error:', err);
+          statusEl.textContent = 'Error searching MusicBrainz. Check your connection and try again.';
+        }
+      }
+
+      function checkSlotConflict() {
+        const warningEl = document.getElementById('slot-conflict-warning');
+        if (!warningEl) return;
+        const currentId = document.getElementById('field-id').value;
+        const changerVal = document.getElementById('field-changer').value.trim().toLowerCase();
+        const slotVal = parseInt(document.getElementById('field-slot').value.trim(), 10);
+
+        if (!slotVal || isNaN(slotVal)) {
+          warningEl.classList.add('hidden');
+          return;
+        }
+
+        const occupant = collection.find(c =>
+          c.id !== currentId &&
+          parseInt(c.slot, 10) === slotVal &&
+          (c.changer || '').trim().toLowerCase() === changerVal
+        );
+
+        if (occupant) {
+          warningEl.textContent = `Heads up: Slot #${slotVal}${occupant.changer ? ` in ${occupant.changer}` : ''} currently holds "${occupant.album}" by ${occupant.artist}.`;
+          warningEl.classList.remove('hidden');
+        } else {
+          warningEl.classList.add('hidden');
+        }
+      }
+
+      async function selectMusicBrainzRelease(mbid) {
+        const statusEl = document.getElementById('cddb-status');
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = 'Fetching full tracklist & cover metadata...';
+
+        try {
+          const url = `https://musicbrainz.org/ws/2/release/${mbid}?inc=recordings+artist-credits+labels+tags&fmt=json`;
+          const res = await fetch(url, {
+            headers: { 'Accept': 'application/json' }
+          });
+          if (!res.ok) throw new Error('Failed to fetch release details');
+          const rel = await res.json();
+
+          const artist = (rel['artist-credit'] || []).map(ac => ac.name || (ac.artist && ac.artist.name)).filter(Boolean).join(', ');
+          const album = rel.title || '';
+          const year = rel.date ? rel.date.slice(0, 4) : '';
+
+          const labelInfo = (rel['label-info'] || [])[0];
+          const labelParts = [];
+          if (labelInfo && labelInfo.label && labelInfo.label.name) labelParts.push(labelInfo.label.name);
+          if (labelInfo && labelInfo['catalog-number']) labelParts.push(labelInfo['catalog-number']);
+          const labelStr = labelParts.join(' / ');
+          const barcodeStr = rel.barcode || '';
+
+          const tags = (rel.tags || []).sort((a, b) => (b.count || 0) - (a.count || 0));
+          const genre = tags.length > 0
+            ? tags[0].name.replace(/\b\w/g, l => l.toUpperCase())
+            : '';
+
+          const tracks = [];
+          (rel.media || []).forEach((medium, mIdx) => {
+            const multiDisc = (rel.media || []).length > 1;
+            (medium.tracks || []).forEach(t => {
+              const prefix = multiDisc ? `${mIdx + 1}-${t.number}. ` : `${t.number}. `;
+              tracks.push(`${prefix}${t.title}`);
+            });
+          });
+
+          if (artist) document.getElementById('field-artist').value = artist;
+          if (album) document.getElementById('field-album').value = album;
+          if (year) document.getElementById('field-year').value = year;
+          if (labelStr) document.getElementById('field-label').value = labelStr;
+          if (barcodeStr) document.getElementById('field-barcode').value = barcodeStr;
+          if (genre && !document.getElementById('field-genre').value) {
+            document.getElementById('field-genre').value = genre;
+          }
+          if (tracks.length > 0) {
+            document.getElementById('field-tracks').value = tracks.join('\n');
+            updateTrackCountHint();
+          }
+
+          const coverCandidate = `https://coverartarchive.org/release/${mbid}/front-250`;
+          document.getElementById('field-cover').value = coverCandidate;
+
+          statusEl.textContent = `Loaded "${album}" (${tracks.length} tracks). Review and tap Save Disc!`;
+          document.getElementById('cddb-results').classList.add('hidden');
+          showToast('Metadata populated from MusicBrainz!');
+        } catch (err) {
+          console.error(err);
+          statusEl.textContent = 'Error loading full release details. Please fill remaining fields manually.';
+        }
+      }
+
+      function handleSaveCD(e) {
+        e.preventDefault();
+        const id = document.getElementById('field-id').value;
+        const discType = cdForm.querySelector('input[name="discType"]:checked').value;
+        const artist = document.getElementById('field-artist').value.trim();
+        const album = document.getElementById('field-album').value.trim();
+        const yearVal = document.getElementById('field-year').value.trim();
+        const genre = document.getElementById('field-genre').value.trim();
+        const label = document.getElementById('field-label').value.trim();
+        const barcode = document.getElementById('field-barcode').value.trim();
+        const coverUrl = document.getElementById('field-cover').value.trim();
+        const changer = document.getElementById('field-changer').value.trim();
+        const slotRaw = document.getElementById('field-slot').value.trim();
+        const slot = slotRaw ? parseInt(slotRaw, 10) : '';
+        const notes = document.getElementById('field-notes').value.trim();
+        const tracks = document.getElementById('field-tracks').value
+          .split('\n')
+          .map(t => t.trim())
+          .filter(Boolean);
+
+        if (!artist || !album) {
+          showToast('Artist and Album Title are required.', 'error');
+          return;
+        }
+
+        if (slot !== '' && (isNaN(slot) || slot < 1 || slot > 400)) {
+          showToast('Changer slot must be between 1 and 400.', 'error');
+          return;
+        }
+
+        if (id) {
+          const idx = collection.findIndex(c => c.id === id);
+          if (idx !== -1) {
+            collection[idx] = {
+              ...collection[idx],
+              isSample: false,
+              artist,
+              album,
+              discType,
+              year: yearVal ? parseInt(yearVal, 10) : '',
+              genre,
+              label,
+              barcode,
+              coverUrl,
+              changer,
+              slot,
+              notes,
+              tracks
+            };
+            showToast('CD updated!');
+          }
+        } else {
+          const newCD = {
+            id: 'cd-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            isSample: false,
+            artist,
+            album,
+            discType,
+            year: yearVal ? parseInt(yearVal, 10) : '',
+            genre,
+            label,
+            barcode,
+            coverUrl,
+            changer,
+            slot,
+            notes,
+            tracks,
+            createdAt: Date.now()
+          };
+          collection.unshift(newCD);
+          showToast(`Added "${album}" to collection!`);
+        }
+
+        saveCollection();
+        closeEditModal();
+        render();
+      }
+
+      // ===================================================================
+      // MODAL 2: INSPECT CD DETAIL MODAL
+      // ===================================================================
+      const detailModal = document.getElementById('detail-modal');
+
+      function openDetailModal(id) {
+        const item = collection.find(c => c.id === id);
+        if (!item) return;
+
+        state.activeDetailId = id;
+        state.deleteConfirmPending = false;
+        document.getElementById('detail-delete-label').textContent = 'Delete';
+
+        const tracksHTML = (item.tracks && item.tracks.length > 0)
+          ? `<ol class="divide-y divide-slate-100 dark:divide-slate-800/80 rounded-2xl bg-slate-50 dark:bg-surface-950 border border-slate-200/80 dark:border-slate-800 px-3.5 py-1">
+              ${item.tracks.map(t => `<li class="py-2 text-xs font-mono text-slate-700 dark:text-slate-300">${escapeHTML(t)}</li>`).join('')}
+            </ol>`
+          : `<p class="text-xs text-slate-400 italic">No tracklist saved for this disc.</p>`;
+
+        document.getElementById('detail-content').innerHTML = `
+          <div class="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+            <div class="w-40 h-40 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-slate-900 shrink-0 jewel-case flex">
+              <div class="w-2.5 h-full bg-black/60 border-r border-white/10 jewel-spine shrink-0"></div>
+              <div class="flex-1 h-full overflow-hidden">
+                ${item.coverUrl
+                  ? `<img src="${escapeHTML(item.coverUrl)}" alt="${escapeHTML(item.album)}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                     <div style="display:none;" class="w-full h-full">${getFallbackArtworkHTML(item.artist, item.album)}</div>`
+                  : getFallbackArtworkHTML(item.artist, item.album)
+                }
+              </div>
+            </div>
+
+            <div class="flex-1 text-center sm:text-left min-w-0">
+              <div class="flex items-center justify-center sm:justify-start flex-wrap gap-2 mb-1.5">
+                ${renderBadgeHTML(item.discType)}
+                ${item.year ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-surface-800 text-xs font-mono font-semibold">${escapeHTML(item.year)}</span>` : ''}
+                ${formatChangerLocation(item) ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/25 text-xs font-mono font-bold">${escapeHTML(formatChangerLocation(item))}</span>` : ''}
+              </div>
+              <h3 class="text-lg sm:text-xl font-extrabold leading-tight">${escapeHTML(item.album)}</h3>
+              <p class="text-sm font-medium text-amber-600 dark:text-amber-400 mt-0.5">${escapeHTML(item.artist)}</p>
+
+              <div class="mt-3 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+                ${formatChangerLocation(item) ? `<div><span class="font-semibold text-slate-700 dark:text-slate-300">Changer Location:</span> <span class="font-mono text-amber-600 dark:text-amber-300">${escapeHTML(formatChangerLocation(item))}</span></div>` : ''}
+                ${item.genre ? `<div><span class="font-semibold text-slate-700 dark:text-slate-300">Genre:</span> ${escapeHTML(item.genre)}</div>` : ''}
+                ${item.label ? `<div><span class="font-semibold text-slate-700 dark:text-slate-300">Label / Cat #:</span> <span class="font-mono">${escapeHTML(item.label)}</span></div>` : ''}
+                ${item.barcode ? `<div><span class="font-semibold text-slate-700 dark:text-slate-300">Barcode:</span> <span class="font-mono">${escapeHTML(item.barcode)}</span></div>` : ''}
+                ${item.notes ? `<div><span class="font-semibold text-slate-700 dark:text-slate-300">Notes:</span> ${escapeHTML(item.notes)}</div>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Tracklist</h4>
+              <span class="text-[11px] font-mono text-slate-400">${(item.tracks || []).length} tracks</span>
+            </div>
+            ${tracksHTML}
+          </div>
+        `;
+
+        detailModal.classList.remove('hidden');
+        detailModal.classList.add('flex');
+      }
+
+      function closeDetailModal() {
+        detailModal.classList.add('hidden');
+        detailModal.classList.remove('flex');
+        state.activeDetailId = null;
+        state.deleteConfirmPending = false;
+      }
+
+      // ===================================================================
+      // EXPORT & IMPORT (JSON / CSV)
+      // ===================================================================
+      function downloadFile(content, filename, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function exportJSON() {
+        const payload = JSON.stringify(collection, null, 2);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        downloadFile(payload, `spinvault-cd-collection-${dateStr}.json`, 'application/json');
+        showToast('Exported JSON backup!');
+      }
+
+      function exportCSV() {
+        const headers = ['Artist', 'Album', 'DiscType', 'Changer', 'Slot', 'Year', 'Genre', 'LabelCatalog', 'Barcode', 'Notes', 'Tracks', 'CoverURL'];
+        const escapeCSV = (val) => `"${String(val === null || val === undefined ? '' : val).replace(/"/g, '""')}"`;
+
+        const rows = collection.map(c => [
+          escapeCSV(c.artist),
+          escapeCSV(c.album),
+          escapeCSV(c.discType),
+          escapeCSV(c.changer),
+          escapeCSV(c.slot),
+          escapeCSV(c.year),
+          escapeCSV(c.genre),
+          escapeCSV(c.label),
+          escapeCSV(c.barcode),
+          escapeCSV(c.notes),
+          escapeCSV((c.tracks || []).join(' | ')),
+          escapeCSV(c.coverUrl)
+        ].join(','));
+
+        const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const dateStr = new Date().toISOString().slice(0, 10);
+        downloadFile(csvContent, `spinvault-cd-collection-${dateStr}.csv`, 'text/csv;charset=utf-8;');
+        showToast(`Exported ${collection.length} CDs to CSV!`);
+      }
+
+      function downloadCSVTemplate() {
+        const headers = ['Artist', 'Album', 'DiscType', 'Changer', 'Slot', 'Year', 'Genre', 'LabelCatalog', 'Barcode', 'Notes', 'Tracks', 'CoverURL'];
+        const exampleRow = [
+          '"Pink Floyd"',
+          '"The Dark Side of the Moon"',
+          '"Original"',
+          '"CDP-M555ESL Left"',
+          '"12"',
+          '"1973"',
+          '"Progressive Rock"',
+          '"Harvest / SHVL 804"',
+          '"077774600125"',
+          '"1992 Remaster"',
+          '"1. Speak to Me | 2. Breathe | 3. On the Run | 4. Time"',
+          '""'
+        ].join(',');
+        const csvContent = '\uFEFF' + [headers.join(','), exampleRow].join('\n');
+        downloadFile(csvContent, 'spinvault-import-template.csv', 'text/csv;charset=utf-8;');
+        showToast('Downloaded CSV template!');
+      }
+
+      function parseCSVText(text) {
+        const cleanText = text.replace(/^\uFEFF/, '');
+        const rows = [];
+        let currentRow = [];
+        let currentField = '';
+        let inQuotes = false;
+
+        for (let i = 0; i < cleanText.length; i++) {
+          const char = cleanText[i];
+          const nextChar = cleanText[i + 1];
+
+          if (inQuotes) {
+            if (char === '"' && nextChar === '"') {
+              currentField += '"';
+              i++;
+            } else if (char === '"') {
+              inQuotes = false;
+            } else {
+              currentField += char;
+            }
+          } else {
+            if (char === '"') {
+              inQuotes = true;
+            } else if (char === ',') {
+              currentRow.push(currentField);
+              currentField = '';
+            } else if (char === '\r' && nextChar === '\n') {
+              currentRow.push(currentField);
+              rows.push(currentRow);
+              currentRow = [];
+              currentField = '';
+              i++;
+            } else if (char === '\n' || char === '\r') {
+              currentRow.push(currentField);
+              rows.push(currentRow);
+              currentRow = [];
+              currentField = '';
+            } else {
+              currentField += char;
+            }
+          }
+        }
+
+        if (currentField.length > 0 || currentRow.length > 0) {
+          currentRow.push(currentField);
+          rows.push(currentRow);
+        }
+
+        return rows.filter(r => r.some(cell => cell.trim() !== ''));
+      }
+
+      function mapCSVRowsToCDs(rows, defaultChangerName = '') {
+        if (rows.length < 2) return [];
+
+        const rawHeaders = rows[0].map(h => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+        const findCol = (aliases) => rawHeaders.findIndex(h => aliases.includes(h));
+
+        const idxArtist = findCol(['artist', 'artistname', 'performer', 'band', 'artists']);
+        const idxAlbum = findCol(['album', 'albumtitle', 'title', 'release', 'discname', 'name']);
+        const idxType = findCol(['disctype', 'type', 'original', 'authenticity', 'status', 'format', 'media', 'isoriginal', 'copy']);
+        const idxChanger = findCol(['changer', 'changerunit', 'deck', 'jukebox', 'player', 'unit']);
+        const idxSlot = findCol(['slot', 'slotnumber', 'disc', 'discnumber', 'position', 'tray']);
+        const idxYear = findCol(['year', 'releaseyear', 'date', 'released']);
+        const idxGenre = findCol(['genre', 'style', 'category']);
+        const idxLabel = findCol(['labelcatalog', 'label', 'catalog', 'catalognumber', 'catno', 'publisher']);
+        const idxBarcode = findCol(['barcode', 'upc', 'ean', 'gtin']);
+        const idxNotes = findCol(['notes', 'note', 'comment', 'comments', 'memo', 'description']);
+        const idxTracks = findCol(['tracks', 'tracklist', 'songs']);
+        const idxCover = findCol(['coverurl', 'cover', 'artwork', 'image', 'imageurl']);
+
+        const parsedItems = [];
+
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          const getVal = (idx) => (idx >= 0 && idx < row.length ? row[idx].trim() : '');
+
+          const artist = getVal(idxArtist);
+          const album = getVal(idxAlbum);
+          if (!artist && !album) continue;
+
+          const rawType = getVal(idxType).toLowerCase();
+          let discType = 'Original';
+          if (
+            rawType.includes('copy') ||
+            rawType.includes('cd-r') ||
+            rawType.includes('cdr') ||
+            rawType.includes('burn') ||
+            rawType.includes('backup') ||
+            rawType === 'false' ||
+            rawType === 'no' ||
+            rawType === '0'
+          ) {
+            discType = 'Copy';
+          }
+
+          const changerVal = normalizeChangerLabel(getVal(idxChanger) || defaultChangerName);
+          const slotRaw = getVal(idxSlot).replace(/[^0-9]/g, '');
+          const slotParsed = slotRaw ? parseInt(slotRaw, 10) : '';
+          const slotVal = (slotParsed >= 1 && slotParsed <= 400) ? slotParsed : '';
+          const noteVal = getVal(idxNotes);
+
+          const yearRaw = getVal(idxYear).replace(/[^0-9]/g, '').slice(0, 4);
+          const tracksRaw = getVal(idxTracks);
+          const tracks = tracksRaw
+            ? tracksRaw.split(/\s*\|\s*|\r?\n/).map(t => t.trim()).filter(Boolean)
+            : [];
+
+          parsedItems.push({
+            artist: artist || 'Unknown Artist',
+            album: album || 'Untitled Album',
+            discType,
+            changer: changerVal,
+            slot: slotVal,
+            year: yearRaw ? parseInt(yearRaw, 10) : '',
+            genre: getVal(idxGenre),
+            label: getVal(idxLabel),
+            barcode: getVal(idxBarcode),
+            notes: noteVal,
+            coverUrl: getVal(idxCover),
+            tracks
+          });
+        }
+
+        return parsedItems;
+      }
+
+      function inferChangerFromFilename(filename) {
+        const base = filename.replace(/\.[^/.]+$/, '').trim();
+        const discologyMatch = base.match(/discology\s*[-–—_]\s*(.+)$/i);
+        if (discologyMatch && discologyMatch[1]) {
+          return normalizeChangerLabel(discologyMatch[1].trim());
+        }
+        return '';
+      }
+
+      function normalizeChangerLabel(rawChanger) {
+        const val = String(rawChanger || '').trim();
+        if (!val) return '';
+        if (/^(left|l)$/i.test(val)) return 'CDP-M555ESL Left';
+        if (/^(right|r)$/i.test(val)) return 'CDP-M555ESL Right';
+        return val
+          .replace(/(?:\s*[-–—]?\s*(?:#\s*1|unit\s*1|left))$/i, ' Left')
+          .replace(/(?:\s*[-–—]?\s*(?:#\s*2|unit\s*2|right))$/i, ' Right')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+      }
+
+      function handleBulkImportFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const isCSV = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
+        const inferredChanger = isCSV ? inferChangerFromFilename(file.name) : '';
+        const reader = new FileReader();
+
+        reader.onload = (event) => {
+          try {
+            const rawContent = event.target.result;
+            let incomingList = [];
+
+            if (isCSV) {
+              const rows = parseCSVText(rawContent);
+              incomingList = mapCSVRowsToCDs(rows, inferredChanger);
+              if (incomingList.length === 0) {
+                throw new Error('No valid Artist/Album rows found in CSV');
+              }
+            } else {
+              const parsed = JSON.parse(rawContent);
+              if (!Array.isArray(parsed)) throw new Error('Invalid JSON structure');
+              incomingList = parsed;
+            }
+
+            const existingIds = new Set(collection.map(c => c.id));
+            const existingKeys = new Set(
+              collection.map(c => `${(c.artist || '').toLowerCase().trim()}::${(c.album || '').toLowerCase().trim()}::${c.discType}::${(c.changer || '').toLowerCase().trim()}::${c.slot || ''}`)
+            );
+
+            let addedCount = 0;
+            let skippedCount = 0;
+
+            incomingList.forEach((item, index) => {
+              if (!item || (!item.artist && !item.album)) return;
+
+              const artistStr = String(item.artist || 'Unknown Artist').trim();
+              const albumStr = String(item.album || 'Untitled Album').trim();
+              const discTypeStr = item.discType === 'Copy' ? 'Copy' : 'Original';
+              const changerStr = String(item.changer || '').trim();
+              const slotVal = item.slot !== '' && item.slot !== null && item.slot !== undefined ? item.slot : '';
+              const dedupKey = `${artistStr.toLowerCase()}::${albumStr.toLowerCase()}::${discTypeStr}::${changerStr.toLowerCase()}::${slotVal}`;
+
+              if ((item.id && existingIds.has(item.id)) || existingKeys.has(dedupKey)) {
+                skippedCount++;
+                return;
+              }
+
+              const entryId = item.id && !existingIds.has(item.id)
+                ? item.id
+                : 'cd-' + Date.now() + '-' + index + '-' + Math.random().toString(36).slice(2, 6);
+
+              collection.unshift({
+                id: entryId,
+                isSample: false,
+                artist: artistStr,
+                album: albumStr,
+                discType: discTypeStr,
+                changer: changerStr,
+                slot: slotVal,
+                year: item.year || '',
+                genre: item.genre || '',
+                label: item.label || '',
+                barcode: item.barcode || '',
+                notes: item.notes || '',
+                coverUrl: item.coverUrl || '',
+                tracks: Array.isArray(item.tracks) ? item.tracks : [],
+                createdAt: item.createdAt || (Date.now() + index)
+              });
+              existingKeys.add(dedupKey);
+              addedCount++;
+            });
+
+            saveCollection();
+            render();
+            document.getElementById('data-modal').classList.add('hidden');
+            document.getElementById('data-modal').classList.remove('flex');
+
+            const skipMsg = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
+            showToast(`Imported ${addedCount} CD${addedCount === 1 ? '' : 's'}${skipMsg}!`);
+          } catch (err) {
+            console.error('Import error:', err);
+            showToast(isCSV ? 'Could not parse CSV. Ensure Artist & Album/Title columns exist.' : 'Invalid JSON backup file.', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // ===================================================================
+      // EVENT LISTENERS
+      // ===================================================================
+      function bindEvents() {
+        document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+        document.getElementById('view-toggle').addEventListener('click', () => {
+          state.viewMode = state.viewMode === 'grid' ? 'list' : 'grid';
+          localStorage.setItem(VIEW_KEY, state.viewMode);
+          render();
+        });
+
+        const searchInput = document.getElementById('search-input');
+        const clearSearchBtn = document.getElementById('clear-search');
+        searchInput.addEventListener('input', (e) => {
+          state.search = e.target.value;
+          clearSearchBtn.classList.toggle('hidden', !state.search);
+          render();
+        });
+        clearSearchBtn.addEventListener('click', () => {
+          state.search = '';
+          searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          render();
+        });
+
+        document.getElementById('sort-select').addEventListener('change', (e) => {
+          state.sort = e.target.value;
+          render();
+        });
+        document.getElementById('changer-filter').addEventListener('change', (e) => {
+          state.changerFilter = e.target.value;
+          render();
+        });
+        document.getElementById('genre-filter').addEventListener('change', (e) => {
+          state.genreFilter = e.target.value;
+          render();
+        });
+        document.getElementById('decade-filter').addEventListener('change', (e) => {
+          state.decadeFilter = e.target.value;
+          render();
+        });
+
+        document.querySelectorAll('.type-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.type-pill').forEach(p => {
+              p.classList.remove('active', 'bg-slate-900', 'text-white', 'dark:bg-amber-500', 'dark:text-slate-950');
+              p.classList.add('bg-slate-100', 'dark:bg-surface-900', 'text-slate-600', 'dark:text-slate-300', 'border', 'border-slate-200/80', 'dark:border-slate-800');
+            });
+            btn.classList.add('active', 'bg-slate-900', 'text-white', 'dark:bg-amber-500', 'dark:text-slate-950');
+            btn.classList.remove('bg-slate-100', 'dark:bg-surface-900', 'text-slate-600', 'dark:text-slate-300', 'border', 'border-slate-200/80', 'dark:border-slate-800');
+
+            state.typeFilter = btn.dataset.typeFilter;
+            render();
+          });
+        });
+
+        resetFiltersBtn.addEventListener('click', () => {
+          state.search = '';
+          state.typeFilter = 'all';
+          state.changerFilter = 'all';
+          state.genreFilter = 'all';
+          state.decadeFilter = 'all';
+          searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          document.querySelector('.type-pill[data-type-filter="all"]').click();
+        });
+
+        document.getElementById('clear-sample-btn').addEventListener('click', () => {
+          collection = collection.filter(c => !c.isSample);
+          saveCollection();
+          render();
+          showToast('Sample CDs cleared.');
+        });
+        document.getElementById('restore-samples-btn').addEventListener('click', () => {
+          const existingIds = new Set(collection.map(c => c.id));
+          SAMPLE_CDS.forEach(s => {
+            if (!existingIds.has(s.id)) collection.push(JSON.parse(JSON.stringify(s)));
+          });
+          saveCollection();
+          render();
+          document.getElementById('data-modal').classList.add('hidden');
+          document.getElementById('data-modal').classList.remove('flex');
+          showToast('Sample CDs loaded!');
+        });
+
+        document.getElementById('open-add-modal')?.addEventListener('click', () => openEditModal(null));
+        document.getElementById('fab-add-btn')?.addEventListener('click', () => openEditModal(null));
+        document.getElementById('empty-add-btn')?.addEventListener('click', () => openEditModal(null));
+        document.getElementById('close-edit-modal')?.addEventListener('click', closeEditModal);
+        document.getElementById('cancel-edit-btn')?.addEventListener('click', closeEditModal);
+        cdForm?.addEventListener('submit', handleSaveCD);
+        document.getElementById('field-tracks')?.addEventListener('input', updateTrackCountHint);
+        document.getElementById('field-changer')?.addEventListener('input', checkSlotConflict);
+        document.getElementById('field-slot')?.addEventListener('input', checkSlotConflict);
+        document.querySelectorAll('.changer-preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const changerInput = document.getElementById('field-changer');
+            if (changerInput) {
+              changerInput.value = btn.dataset.changerPreset || '';
+              checkSlotConflict();
+            }
+          });
+        });
+        document.getElementById('cddb-search-btn').addEventListener('click', searchMusicBrainz);
+        document.getElementById('cddb-query').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            searchMusicBrainz();
+          }
+        });
+        document.getElementById('cddb-results').addEventListener('click', (e) => {
+          const btn = e.target.closest('.mb-result-item');
+          if (btn && btn.dataset.mbid) {
+            selectMusicBrainzRelease(btn.dataset.mbid);
+          }
+        });
+
+        cdContainer.addEventListener('click', (e) => {
+          const card = e.target.closest('.cd-card');
+          if (card && card.dataset.id) {
+            openDetailModal(card.dataset.id);
+          }
+        });
+
+        document.getElementById('close-detail-modal').addEventListener('click', closeDetailModal);
+        document.getElementById('detail-edit-btn').addEventListener('click', () => {
+          const item = collection.find(c => c.id === state.activeDetailId);
+          closeDetailModal();
+          if (item) openEditModal(item);
+        });
+
+        document.getElementById('detail-delete-btn').addEventListener('click', () => {
+          if (!state.deleteConfirmPending) {
+            state.deleteConfirmPending = true;
+            document.getElementById('detail-delete-label').textContent = 'Tap again to confirm';
+            return;
+          }
+          collection = collection.filter(c => c.id !== state.activeDetailId);
+          saveCollection();
+          closeDetailModal();
+          render();
+          showToast('CD removed from collection.');
+        });
+
+        const dataModal = document.getElementById('data-modal');
+        document.getElementById('open-data-modal').addEventListener('click', () => {
+          dataModal.classList.remove('hidden');
+          dataModal.classList.add('flex');
+        });
+        document.getElementById('close-data-modal').addEventListener('click', () => {
+          dataModal.classList.add('hidden');
+          dataModal.classList.remove('flex');
+        });
+        document.getElementById('export-json-btn').addEventListener('click', exportJSON);
+        document.getElementById('export-csv-btn').addEventListener('click', exportCSV);
+        document.getElementById('download-csv-template-btn').addEventListener('click', downloadCSVTemplate);
+        document.getElementById('import-file-input').addEventListener('change', handleBulkImportFile);
+
+        [editModal, detailModal, dataModal, document.getElementById('scanner-modal')].forEach(modal => {
+          modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+              if (modal.id === 'scanner-modal') {
+                closeScannerModal();
+              } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+              }
+            }
+          });
+        });
+
+        bindScannerEvents();
+      }
+
+      // ===================================================================
+      // DUAL-MODE CAMERA SCANNER (BARCODE UPC/EAN + COVER ART AI VISION)
+      // ===================================================================
+      const scannerModal = document.getElementById('scanner-modal');
+      const scannerVideo = document.getElementById('scanner-video');
+      const scannerCanvas = document.getElementById('scanner-canvas');
+      let scannerStream = null;
+      let scannerMode = 'barcode';
+      let barcodeScanLoopId = null;
+      let barcodeDetectorInstance = null;
+      let torchEnabled = false;
+      let lastScannedCode = '';
+      let isLookingUpBarcode = false;
+
+      const SAMPLE_BARCODES = [
+        { code: '075678241222', hint: 'Led Zeppelin IV' },
+        { code: '724384960629', hint: 'Daft Punk - Discovery' },
+        { code: '074646493526', hint: 'Miles Davis - Kind of Blue' },
+        { code: '602527481487', hint: 'Arcade Fire - The Suburbs' },
+        { code: '093624553427', hint: 'Green Day - Dookie' }
+      ];
+      let sampleBarcodeIdx = 0;
+
+      function setScannerStatus(text) {
+        document.getElementById('scanner-status-text').textContent = text;
+      }
+
+      function switchScannerMode(mode) {
+        scannerMode = mode;
+        const barcodeBtn = document.getElementById('mode-barcode-btn');
+        const coverBtn = document.getElementById('mode-cover-btn');
+        const overlayBarcode = document.getElementById('overlay-barcode');
+        const overlayCover = document.getElementById('overlay-cover');
+        const barcodeControls = document.getElementById('barcode-controls');
+        const coverControls = document.getElementById('cover-controls');
+
+        document.getElementById('scanner-results-area').classList.add('hidden');
+        document.getElementById('scanner-results-area').innerHTML = '';
+
+        if (mode === 'barcode') {
+          barcodeBtn.className = 'py-2 px-3 rounded-xl text-xs font-bold transition bg-amber-500 text-slate-950 flex items-center justify-center gap-1.5';
+          coverBtn.className = 'py-2 px-3 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+          overlayBarcode.classList.remove('hidden');
+          overlayBarcode.classList.add('flex');
+          overlayCover.classList.add('hidden');
+          overlayCover.classList.remove('flex');
+          barcodeControls.classList.remove('hidden');
+          coverControls.classList.add('hidden');
+          setScannerStatus('Scanning for UPC / EAN barcode...');
+          startBarcodeDetectionLoop();
+        } else {
+          coverBtn.className = 'py-2 px-3 rounded-xl text-xs font-bold transition bg-sky-500 text-slate-950 flex items-center justify-center gap-1.5';
+          barcodeBtn.className = 'py-2 px-3 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+          overlayCover.classList.remove('hidden');
+          overlayCover.classList.add('flex');
+          overlayBarcode.classList.add('hidden');
+          overlayBarcode.classList.remove('flex');
+          coverControls.classList.remove('hidden');
+          barcodeControls.classList.add('hidden');
+          stopBarcodeDetectionLoop();
+          setScannerStatus('Frame the CD front cover and tap "Snap & Identify"');
+        }
+      }
+
+      async function openScannerModal(initialMode = 'barcode') {
+        lastScannedCode = '';
+        isLookingUpBarcode = false;
+        document.getElementById('manual-barcode-input').value = '';
+        document.getElementById('scanner-results-area').innerHTML = '';
+        document.getElementById('scanner-results-area').classList.add('hidden');
+        document.getElementById('camera-fallback-box').classList.add('hidden');
+        document.getElementById('camera-fallback-box').classList.remove('flex');
+
+        scannerModal.classList.remove('hidden');
+        scannerModal.classList.add('flex');
+
+        const badgeEl = document.getElementById('detector-badge');
+        if ('BarcodeDetector' in window) {
+          try {
+            barcodeDetectorInstance = new window.BarcodeDetector({
+              formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']
+            });
+            badgeEl.textContent = 'Native BarcodeDetector';
+          } catch (e) {
+            barcodeDetectorInstance = null;
+            badgeEl.textContent = 'Photo / Manual Mode';
+          }
+        } else {
+          barcodeDetectorInstance = null;
+          badgeEl.textContent = 'Photo / Manual Mode';
+        }
+
+        switchScannerMode(initialMode);
+        await startCameraStream();
+      }
+
+      async function startCameraStream() {
+        stopCameraStream();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showCameraFallback('Camera API is not supported in this browser. Use photo upload or manual barcode entry below.');
+          return;
+        }
+
+        try {
+          setScannerStatus('Requesting rear camera...');
+          scannerStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          });
+          scannerVideo.srcObject = scannerStream;
+          await scannerVideo.play();
+
+          const track = scannerStream.getVideoTracks()[0];
+          const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+          const torchBtn = document.getElementById('torch-toggle-btn');
+          if (caps && caps.torch) {
+            torchBtn.classList.remove('hidden');
+            torchBtn.classList.add('flex');
+          } else {
+            torchBtn.classList.add('hidden');
+            torchBtn.classList.remove('flex');
+          }
+
+          if (scannerMode === 'barcode') {
+            setScannerStatus(barcodeDetectorInstance
+              ? 'Live camera active — hold UPC/EAN barcode in frame'
+              : 'Live camera active — type barcode digits or snap photo');
+            startBarcodeDetectionLoop();
+          } else {
+            setScannerStatus('Live camera active — frame cover & tap Snap & Identify');
+          }
+        } catch (err) {
+          console.warn('Camera access unavailable:', err);
+          showCameraFallback('Camera permission denied or unavailable. Use "Scan From Photo" / "Upload Photo" below.');
+        }
+      }
+
+      function showCameraFallback(msg) {
+        const box = document.getElementById('camera-fallback-box');
+        document.getElementById('camera-error-msg').textContent = msg;
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+        setScannerStatus('Camera standby — ready for photo upload or manual barcode');
+      }
+
+      function stopCameraStream() {
+        stopBarcodeDetectionLoop();
+        torchEnabled = false;
+        document.getElementById('torch-label').textContent = 'Flash';
+        if (scannerStream) {
+          scannerStream.getTracks().forEach(t => t.stop());
+          scannerStream = null;
+        }
+        scannerVideo.srcObject = null;
+      }
+
+      function closeScannerModal() {
+        stopCameraStream();
+        scannerModal.classList.add('hidden');
+        scannerModal.classList.remove('flex');
+      }
+
+      async function toggleTorch() {
+        if (!scannerStream) return;
+        const track = scannerStream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        try {
+          torchEnabled = !torchEnabled;
+          await track.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+          document.getElementById('torch-label').textContent = torchEnabled ? 'Flash On' : 'Flash';
+        } catch (e) {
+          showToast('Flashlight toggle not supported on this device.', 'info');
+        }
+      }
+
+      function startBarcodeDetectionLoop() {
+        stopBarcodeDetectionLoop();
+        if (!barcodeDetectorInstance || scannerMode !== 'barcode') return;
+
+        const scanTick = async () => {
+          if (scannerMode !== 'barcode' || !scannerStream || scannerVideo.readyState < 2) {
+            barcodeScanLoopId = requestAnimationFrame(scanTick);
+            return;
+          }
+
+          try {
+            const barcodes = await barcodeDetectorInstance.detect(scannerVideo);
+            if (barcodes && barcodes.length > 0 && !isLookingUpBarcode) {
+              const rawValue = (barcodes[0].rawValue || '').trim();
+              if (rawValue && rawValue !== lastScannedCode) {
+                lastScannedCode = rawValue;
+                if (navigator.vibrate) navigator.vibrate(60);
+                document.getElementById('manual-barcode-input').value = rawValue;
+                await lookupBarcodeInMusicBrainz(rawValue);
+                return;
+              }
+            }
+          } catch (err) {
+            // Ignore transient frame decode errors
+          }
+
+          barcodeScanLoopId = requestAnimationFrame(scanTick);
+        };
+
+        barcodeScanLoopId = requestAnimationFrame(scanTick);
+      }
+
+      function stopBarcodeDetectionLoop() {
+        if (barcodeScanLoopId) {
+          cancelAnimationFrame(barcodeScanLoopId);
+          barcodeScanLoopId = null;
+        }
+      }
+
+      async function handleBarcodePhotoFile(file) {
+        if (!file) return;
+        setScannerStatus('Inspecting photo for barcode...');
+
+        if (barcodeDetectorInstance) {
+          try {
+            const bitmap = await createImageBitmap(file);
+            const codes = await barcodeDetectorInstance.detect(bitmap);
+            if (codes && codes.length > 0) {
+              const digits = codes[0].rawValue.trim();
+              document.getElementById('manual-barcode-input').value = digits;
+              await lookupBarcodeInMusicBrainz(digits);
+              return;
+            }
+          } catch (e) {
+            console.warn('Native image barcode scan failed, falling back to Gemini OCR:', e);
+          }
+        }
+
+        try {
+          setScannerStatus('Reading barcode digits with AI vision...');
+          const base64Data = await fileToBase64Resized(file, 1024);
+          const digits = await extractBarcodeWithGemini(base64Data);
+          if (digits) {
+            document.getElementById('manual-barcode-input').value = digits;
+            await lookupBarcodeInMusicBrainz(digits);
+          } else {
+            setScannerStatus('Could not detect a clear barcode in that photo. Try typing the digits above.');
+            showToast('No barcode detected in photo.', 'error');
+          }
+        } catch (err) {
+          setScannerStatus('Barcode photo scan failed. Enter digits manually above.');
+        }
+      }
+
+      async function lookupBarcodeInMusicBrainz(rawBarcode) {
+        const cleanDigits = String(rawBarcode || '').replace(/[^0-9]/g, '');
+        if (!cleanDigits) {
+          showToast('Please enter valid numeric barcode digits.', 'error');
+          return;
+        }
+
+        isLookingUpBarcode = true;
+        stopBarcodeDetectionLoop();
+        const resultsArea = document.getElementById('scanner-results-area');
+        resultsArea.classList.remove('hidden');
+        resultsArea.innerHTML = `<div class="p-3 rounded-xl bg-surface-950 border border-slate-800 text-xs text-amber-400 font-mono">Querying MusicBrainz for barcode ${escapeHTML(cleanDigits)}...</div>`;
+        setScannerStatus(`Detected barcode: ${cleanDigits}`);
+
+        try {
+          const altDigits = cleanDigits.length === 12 ? `0${cleanDigits}` : (cleanDigits.length === 13 && cleanDigits.startsWith('0') ? cleanDigits.slice(1) : '');
+          const queryExpr = altDigits ? `barcode:${cleanDigits} OR barcode:${altDigits}` : `barcode:${cleanDigits}`;
+          const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(queryExpr)}&fmt=json&limit=6`;
+
+          const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const releases = data.releases || [];
+
+          if (releases.length === 0) {
+            resultsArea.innerHTML = `
+              <div class="p-3.5 rounded-2xl bg-surface-950 border border-slate-800 space-y-2.5">
+                <div class="text-xs text-slate-300">
+                  No exact pressing found in MusicBrainz for barcode <span class="font-mono text-amber-400">${escapeHTML(cleanDigits)}</span>.
+                </div>
+                <button type="button" id="use-barcode-only-btn" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
+                  Add Manually with Barcode ${escapeHTML(cleanDigits)}
+                </button>
+              </div>
+            `;
+            document.getElementById('use-barcode-only-btn').addEventListener('click', () => {
+              closeScannerModal();
+              openEditModal(null);
+              document.getElementById('field-barcode').value = cleanDigits;
+            });
+            return;
+          }
+
+          setScannerStatus(`Found ${releases.length} pressing${releases.length === 1 ? '' : 's'} for ${cleanDigits}!`);
+          resultsArea.innerHTML = releases.map(rel => {
+            const artist = (rel['artist-credit'] || []).map(ac => ac.name || (ac.artist && ac.artist.name)).filter(Boolean).join(', ') || 'Unknown Artist';
+            const title = rel.title || 'Untitled';
+            const year = rel.date ? rel.date.slice(0, 4) : '';
+            const country = rel.country || '';
+            const labelInfo = (rel['label-info'] || [])[0];
+            const labelName = labelInfo && labelInfo.label ? labelInfo.label.name : '';
+            const catNo = labelInfo && labelInfo['catalog-number'] ? labelInfo['catalog-number'] : '';
+            const coverThumb = `https://coverartarchive.org/release/${rel.id}/front-250`;
+
+            return `
+              <button type="button" data-mbid="${rel.id}" data-barcode="${escapeHTML(cleanDigits)}" class="scanner-mb-pick w-full text-left p-2.5 rounded-xl bg-surface-950 hover:bg-amber-500/15 border border-slate-800 hover:border-amber-500/50 flex items-center gap-3 transition">
+                <img src="${coverThumb}" alt="" class="w-12 h-12 rounded-lg object-cover bg-slate-800 shrink-0" onerror="this.src='https://placehold.co/80x80/1d212e/94a3b8?text=CD'" />
+                <div class="flex-1 min-w-0">
+                  <div class="font-bold text-xs text-white truncate">${escapeHTML(title)}</div>
+                  <div class="text-[11px] text-amber-400 truncate">${escapeHTML(artist)}</div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                    ${year}${country ? ` • ${country}` : ''}${labelName ? ` • ${escapeHTML(labelName)}` : ''}${catNo ? ` (${escapeHTML(catNo)})` : ''}
+                  </div>
+                </div>
+                <span class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] shrink-0">Select</span>
+              </button>
+            `;
+          }).join('');
+        } catch (err) {
+          console.error('Barcode lookup error:', err);
+          resultsArea.innerHTML = `<div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">Network error reaching MusicBrainz. Check connection or enter manually.</div>`;
+        } finally {
+          isLookingUpBarcode = false;
+        }
+      }
+
+      // ===================================================================
+      // MODE B: COVER ART VISUAL RECOGNITION (GEMINI MULTIMODAL AI)
+      // ===================================================================
+      function captureVideoFrameBase64(maxDim = 900) {
+        const vw = scannerVideo.videoWidth || 640;
+        const vh = scannerVideo.videoHeight || 480;
+        const scale = Math.min(1, maxDim / Math.max(vw, vh));
+        scannerCanvas.width = Math.round(vw * scale);
+        scannerCanvas.height = Math.round(vh * scale);
+        const ctx = scannerCanvas.getContext('2d');
+        ctx.drawImage(scannerVideo, 0, 0, scannerCanvas.width, scannerCanvas.height);
+        const dataUrl = scannerCanvas.toDataURL('image/jpeg', 0.85);
+        return {
+          dataUrl,
+          base64: dataUrl.split(',')[1]
+        };
+      }
+
+      function fileToBase64Resized(file, maxDim = 900) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = reject;
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = reject;
+            img.onload = () => {
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              scannerCanvas.width = Math.round(img.width * scale);
+              scannerCanvas.height = Math.round(img.height * scale);
+              const ctx = scannerCanvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, scannerCanvas.width, scannerCanvas.height);
+              const dataUrl = scannerCanvas.toDataURL('image/jpeg', 0.85);
+              resolve({
+                dataUrl,
+                base64: dataUrl.split(',')[1]
+              });
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function callGeminiWithBackoff(payload) {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        const delays = [1000, 2000, 4000];
+
+        for (let attempt = 0; attempt <= delays.length; attempt++) {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (response.ok) {
+            return await response.json();
+          }
+
+          if (response.status === 429 || response.status >= 500) {
+            if (attempt < delays.length) {
+              await new Promise(r => setTimeout(r, delays[attempt]));
+              continue;
+            }
+          }
+          throw new Error(`Gemini API HTTP ${response.status}`);
+        }
+      }
+
+      async function extractBarcodeWithGemini(imageObj) {
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: 'Read the UPC or EAN barcode digits printed on this CD case image. Return ONLY the numeric barcode digits, or an empty string if none is visible.' },
+              { inlineData: { mimeType: 'image/jpeg', data: imageObj.base64 } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                barcodeDigits: { type: 'STRING' }
+              },
+              propertyOrdering: ['barcodeDigits']
+            }
+          }
+        };
+
+        const result = await callGeminiWithBackoff(payload);
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) return '';
+        const parsed = JSON.parse(text);
+        return (parsed.barcodeDigits || '').replace(/[^0-9]/g, '');
+      }
+
+      async function identifyCoverArtImage(imageObj) {
+        const resultsArea = document.getElementById('scanner-results-area');
+        resultsArea.classList.remove('hidden');
+        resultsArea.innerHTML = `
+          <div class="p-3.5 rounded-2xl bg-surface-950 border border-sky-500/30 flex items-center gap-3">
+            <img src="${imageObj.dataUrl}" alt="Captured cover" class="w-14 h-14 rounded-xl object-cover border border-slate-700 shrink-0" />
+            <div class="text-xs text-sky-300">
+              <div class="font-bold">Analyzing cover artwork with AI Vision...</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Matching typography, visual art, and MusicBrainz catalog</div>
+            </div>
+          </div>
+        `;
+        setScannerStatus('Analyzing CD cover artwork...');
+
+        try {
+          const payload = {
+            contents: [{
+              role: 'user',
+              parts: [
+                {
+                  text: 'Identify the music album shown on this CD cover art photo. Examine any visible artist text, album title, record label logos, catalog numbers, or iconic cover imagery. Provide your best structured identification.'
+                },
+                {
+                  inlineData: {
+                    mimeType: 'image/jpeg',
+                    data: imageObj.base64
+                  }
+                }
+              ]
+            }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  artist: { type: 'STRING' },
+                  album: { type: 'STRING' },
+                  year: { type: 'STRING' },
+                  label: { type: 'STRING' },
+                  catalogNumber: { type: 'STRING' },
+                  genre: { type: 'STRING' },
+                  confidence: { type: 'STRING' },
+                  visualNotes: { type: 'STRING' }
+                },
+                propertyOrdering: ['artist', 'album', 'year', 'label', 'catalogNumber', 'genre', 'confidence', 'visualNotes']
+              }
+            }
+          };
+
+          const result = await callGeminiWithBackoff(payload);
+          const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawJson) throw new Error('No identification returned');
+
+          const info = JSON.parse(rawJson);
+          if (!info.artist && !info.album) {
+            setScannerStatus('Could not recognize album from cover art.');
+            resultsArea.innerHTML = `<div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">Could not clearly identify an album from this image. Try a closer, well-lit shot of the front cover.</div>`;
+            return;
+          }
+
+          setScannerStatus(`Identified: ${info.artist} — ${info.album}`);
+
+          let mbMatches = [];
+          try {
+            const q = `release:"${info.album}" AND artist:"${info.artist}"`;
+            const mbUrl = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=4`;
+            const mbRes = await fetch(mbUrl, { headers: { 'Accept': 'application/json' } });
+            if (mbRes.ok) {
+              const mbData = await mbRes.json();
+              mbMatches = mbData.releases || [];
+            }
+          } catch (e) {
+            console.warn('MusicBrainz cross-reference skipped:', e);
+          }
+
+          const labelCombined = [info.label, info.catalogNumber].filter(Boolean).join(' / ');
+          const aiMatchHTML = `
+            <div class="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2.5">
+              <div class="flex items-start gap-3">
+                <img src="${imageObj.dataUrl}" alt="Snapped cover" class="w-14 h-14 rounded-xl object-cover border border-sky-500/40 shrink-0" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 font-bold">AI Vision Match</span>
+                    ${info.confidence ? `<span class="text-[10px] font-mono text-sky-300">${escapeHTML(info.confidence)}</span>` : ''}
+                  </div>
+                  <div class="font-bold text-sm text-white truncate mt-1">${escapeHTML(info.album)}</div>
+                  <div class="text-xs text-sky-300 truncate">${escapeHTML(info.artist)}</div>
+                  <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                    ${[info.year, info.genre, labelCombined].filter(Boolean).map(escapeHTML).join(' • ')}
+                  </div>
+                </div>
+              </div>
+              <button type="button" id="apply-ai-vision-btn" class="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition">
+                Use AI Identification Directly
+              </button>
+            </div>
+          `;
+
+          const mbMatchesHTML = mbMatches.length > 0
+            ? `<div class="text-[11px] font-mono uppercase tracking-wider text-slate-400 pt-1">Or pick exact MusicBrainz pressing (with full tracklist):</div>` +
+              mbMatches.map(rel => {
+                const artist = (rel['artist-credit'] || []).map(ac => ac.name || (ac.artist && ac.artist.name)).filter(Boolean).join(', ') || info.artist;
+                const title = rel.title || info.album;
+                const year = rel.date ? rel.date.slice(0, 4) : (info.year || '');
+                const country = rel.country || '';
+                const labelInfo = (rel['label-info'] || [])[0];
+                const labelName = labelInfo && labelInfo.label ? labelInfo.label.name : '';
+                const catNo = labelInfo && labelInfo['catalog-number'] ? labelInfo['catalog-number'] : '';
+                const coverThumb = `https://coverartarchive.org/release/${rel.id}/front-250`;
+
+                return `
+                  <button type="button" data-mbid="${rel.id}" data-snapped-url="${imageObj.dataUrl}" class="scanner-mb-pick w-full text-left p-2.5 rounded-xl bg-surface-950 hover:bg-amber-500/15 border border-slate-800 hover:border-amber-500/50 flex items-center gap-3 transition">
+                    <img src="${coverThumb}" alt="" class="w-11 h-11 rounded-lg object-cover bg-slate-800 shrink-0" onerror="this.src='${imageObj.dataUrl}'" />
+                    <div class="flex-1 min-w-0">
+                      <div class="font-bold text-xs text-white truncate">${escapeHTML(title)}</div>
+                      <div class="text-[11px] text-amber-400 truncate">${escapeHTML(artist)}</div>
+                      <div class="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                        ${year}${country ? ` • ${country}` : ''}${labelName ? ` • ${escapeHTML(labelName)}` : ''}${catNo ? ` (${escapeHTML(catNo)})` : ''}
+                      </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] shrink-0">Load</span>
+                  </button>
+                `;
+              }).join('')
+            : '';
+
+          resultsArea.innerHTML = aiMatchHTML + mbMatchesHTML;
+
+          document.getElementById('apply-ai-vision-btn').addEventListener('click', () => {
+            const useSnapped = document.getElementById('use-snapped-cover-checkbox').checked;
+            closeScannerModal();
+            if (editModal.classList.contains('hidden')) {
+              openEditModal(null);
+            }
+            document.getElementById('field-artist').value = info.artist || '';
+            document.getElementById('field-album').value = info.album || '';
+            if (info.year) document.getElementById('field-year').value = info.year.replace(/[^0-9]/g, '').slice(0, 4);
+            if (info.genre) document.getElementById('field-genre').value = info.genre;
+            if (labelCombined) document.getElementById('field-label').value = labelCombined;
+            if (info.visualNotes) document.getElementById('field-notes').value = info.visualNotes;
+            if (useSnapped) {
+              document.getElementById('field-cover').value = imageObj.dataUrl;
+            }
+            showToast(`Pre-filled "${info.album}" from cover art!`);
+          });
+        } catch (err) {
+          console.error('Cover recognition error:', err);
+          setScannerStatus('Cover art recognition failed.');
+          resultsArea.innerHTML = `<div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">Unable to analyze image right now. Please try again or search manually.</div>`;
+        }
+      }
+
+      function bindScannerEvents() {
+        document.getElementById('open-scanner-header').addEventListener('click', () => openScannerModal('barcode'));
+        document.getElementById('fab-scan-btn').addEventListener('click', () => openScannerModal('barcode'));
+        document.getElementById('open-scanner-in-modal').addEventListener('click', () => openScannerModal('barcode'));
+        document.getElementById('close-scanner-modal').addEventListener('click', closeScannerModal);
+        document.getElementById('torch-toggle-btn').addEventListener('click', toggleTorch);
+
+        document.getElementById('mode-barcode-btn').addEventListener('click', () => switchScannerMode('barcode'));
+        document.getElementById('mode-cover-btn').addEventListener('click', () => switchScannerMode('cover'));
+
+        document.getElementById('manual-barcode-lookup-btn').addEventListener('click', () => {
+          const val = document.getElementById('manual-barcode-input').value;
+          lookupBarcodeInMusicBrainz(val);
+        });
+        document.getElementById('manual-barcode-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            lookupBarcodeInMusicBrainz(e.target.value);
+          }
+        });
+        document.getElementById('simulate-barcode-btn').addEventListener('click', () => {
+          const sample = SAMPLE_BARCODES[sampleBarcodeIdx % SAMPLE_BARCODES.length];
+          sampleBarcodeIdx++;
+          document.getElementById('manual-barcode-input').value = sample.code;
+          showToast(`Simulating barcode: ${sample.hint}`, 'info');
+          lookupBarcodeInMusicBrainz(sample.code);
+        });
+
+        document.getElementById('barcode-photo-input').addEventListener('change', (e) => {
+          if (e.target.files[0]) handleBarcodePhotoFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('cover-photo-input').addEventListener('change', async (e) => {
+          if (e.target.files[0]) {
+            const imgObj = await fileToBase64Resized(e.target.files[0], 900);
+            await identifyCoverArtImage(imgObj);
+          }
+          e.target.value = '';
+        });
+        document.getElementById('scanner-file-input-fallback').addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          if (scannerMode === 'barcode') {
+            await handleBarcodePhotoFile(file);
+          } else {
+            const imgObj = await fileToBase64Resized(file, 900);
+            await identifyCoverArtImage(imgObj);
+          }
+          e.target.value = '';
+        });
+
+        document.getElementById('snap-cover-btn').addEventListener('click', async () => {
+          if (!scannerStream || scannerVideo.readyState < 2) {
+            showToast('Live camera not active — tap "Upload Photo" instead.', 'info');
+            return;
+          }
+          const imgObj = captureVideoFrameBase64(900);
+          await identifyCoverArtImage(imgObj);
+        });
+
+        document.getElementById('scanner-results-area').addEventListener('click', async (e) => {
+          const pickBtn = e.target.closest('.scanner-mb-pick');
+          if (!pickBtn) return;
+
+          const mbid = pickBtn.dataset.mbid;
+          const barcode = pickBtn.dataset.barcode || '';
+          const snappedUrl = pickBtn.dataset.snappedUrl || '';
+          const useSnapped = document.getElementById('use-snapped-cover-checkbox').checked;
+
+          closeScannerModal();
+          if (editModal.classList.contains('hidden')) {
+            openEditModal(null);
+          }
+
+          await selectMusicBrainzRelease(mbid);
+          if (barcode) {
+            document.getElementById('field-barcode').value = barcode;
+          }
+          if (useSnapped && snappedUrl) {
+            document.getElementById('field-cover').value = snappedUrl;
+          }
+        });
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
