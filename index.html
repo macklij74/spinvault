@@ -202,6 +202,8 @@
         <button class="primary" id="open-add-btn">+ Add CD</button>
         <button class="secondary" id="open-scan-btn">Scan Barcode / Cover</button>
         <button class="secondary" id="fill-missing-btn" title="Pull missing MusicBrainz metadata for albums without hurting changer slots">Fill Missing Metadata</button>
+        <button class="secondary" id="pause-enrich-btn" style="display:none;">Pause</button>
+        <button class="danger" id="cancel-enrich-btn" style="display:none;">Cancel</button>
         <button class="secondary" id="export-csv-btn">Export CSV</button>
         <button class="secondary" id="export-json-btn">Export JSON</button>
         <label class="secondary" style="padding:9px 11px; border-radius:8px; cursor:pointer; color:var(--text); font-weight:600;">
@@ -413,20 +415,23 @@
     }
 
     function normalizeDiscs(item) {
-      if (Array.isArray(item.discs) && item.discs.length > 0) {
-        return item.discs.map((d, idx) => {
-          const slotNum = Number(d.slot);
+      const src = (item && typeof item === 'object') ? item : {};
+      if (Array.isArray(src.discs) && src.discs.length > 0) {
+        const cleaned = src.discs.map((d, idx) => {
+          const entry = (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
+          const slotNum = Number(entry.slot);
           return {
-            discNumber: Number(d.discNumber) || (idx + 1),
-            changer: normalizeChanger(d.changer),
+            discNumber: Number(entry.discNumber) || (idx + 1),
+            changer: normalizeChanger(entry.changer),
             slot: slotNum >= 1 && slotNum <= 400 ? Math.trunc(slotNum) : ''
           };
         });
+        if (cleaned.length > 0) return cleaned;
       }
-      const slotNum = Number(item.slot);
+      const slotNum = Number(src.slot);
       return [{
         discNumber: 1,
-        changer: normalizeChanger(item.changer),
+        changer: normalizeChanger(src.changer),
         slot: slotNum >= 1 && slotNum <= 400 ? Math.trunc(slotNum) : ''
       }];
     }
@@ -478,6 +483,21 @@
       };
     }
 
+    function deduplicateRecords(records) {
+      const seenIds = new Set();
+      return (Array.isArray(records) ? records : []).map(rec => {
+        const norm = normalizeCDRecord(rec);
+        let id = norm.id;
+        if (!id || seenIds.has(id)) {
+          do {
+            id = generateId();
+          } while (seenIds.has(id));
+        }
+        seenIds.add(id);
+        return { ...norm, id };
+      });
+    }
+
     function loadCDs() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -486,7 +506,7 @@
           saveCDs();
         } else {
           const parsed = JSON.parse(raw);
-          cds = Array.isArray(parsed) ? parsed.map(normalizeCDRecord) : sampleCDs.map(normalizeCDRecord);
+          cds = Array.isArray(parsed) ? deduplicateRecords(parsed.map(normalizeCDRecord)) : sampleCDs.map(normalizeCDRecord);
         }
       } catch {
         cds = sampleCDs.map(normalizeCDRecord);
@@ -901,10 +921,42 @@
         notes: document.getElementById('cd-notes').value.trim()
       });
 
+      const otherPlacements = getAllPlacements(id);
+      const conflictMessages = [];
+      discs.forEach((d, idx) => {
+        if (!d.changer || !d.slot) return;
+        const sameAlbumDup = discs.find((other, oIdx) =>
+          oIdx !== idx &&
+          other.changer &&
+          other.slot &&
+          other.changer.toLowerCase() === d.changer.toLowerCase() &&
+          other.slot === d.slot
+        );
+        if (sameAlbumDup) {
+          conflictMessages.push(`Disc ${idx + 1} shares ${d.changer} Slot #${d.slot} with Disc ${sameAlbumDup.discNumber}`);
+        }
+        const extDup = otherPlacements.find(p =>
+          p.changer.toLowerCase() === d.changer.toLowerCase() &&
+          p.slot === d.slot
+        );
+        if (extDup) {
+          conflictMessages.push(`Disc ${idx + 1} overlaps "${extDup.artist} - ${extDup.album}" (Disc ${extDup.discNumber}) on ${d.changer} Slot #${d.slot}`);
+        }
+      });
+
+      if (conflictMessages.length > 0) {
+        const proceed = confirm(
+          `Slot conflict detected:\n- ${conflictMessages.join('\n- ')}\n\nSave anyway?`
+        );
+        if (!proceed) return;
+      }
+
       const idx = cds.findIndex(c => c.id === id);
       if (idx >= 0) cds[idx] = record;
       else cds.push(record);
-      saveCDs();
+      if (!saveCDs()) {
+        showStorageAlert('Saved in memory, but localStorage write failed — export JSON to avoid losing changes.');
+      }
       closeEditModal();
       render();
     });
@@ -1133,6 +1185,29 @@
     }
 
     let isBatchEnriching = false;
+    let isBatchPaused = false;
+    let isBatchCancelled = false;
+
+    function syncBatchControls() {
+      const startBtn = document.getElementById('fill-missing-btn');
+      const pauseBtn = document.getElementById('pause-enrich-btn');
+      const cancelBtn = document.getElementById('cancel-enrich-btn');
+      if (startBtn) startBtn.disabled = isBatchEnriching;
+      if (pauseBtn) {
+        pauseBtn.style.display = isBatchEnriching ? '' : 'none';
+        pauseBtn.textContent = isBatchPaused ? 'Resume' : 'Pause';
+      }
+      if (cancelBtn) {
+        cancelBtn.style.display = isBatchEnriching ? '' : 'none';
+      }
+    }
+
+    async function waitWhilePausedOrCheckCancel() {
+      while (isBatchPaused && !isBatchCancelled) {
+        await new Promise(r => setTimeout(r, 250));
+      }
+      return isBatchCancelled;
+    }
 
     async function fillMissingMetadataForCollection() {
       if (isBatchEnriching) return;
@@ -1143,21 +1218,27 @@
       }
 
       isBatchEnriching = true;
-      const btn = document.getElementById('fill-missing-btn');
-      if (btn) btn.disabled = true;
+      isBatchPaused = false;
+      isBatchCancelled = false;
+      syncBatchControls();
 
       let updatedCount = 0;
+      let processedCount = 0;
       let rateLimitedCount = 0;
 
       for (let i = 0; i < candidates.length; i++) {
+        if (await waitWhilePausedOrCheckCancel()) break;
+
         const target = candidates[i];
-        showStorageAlert(`Fetching metadata ${i + 1}/${candidates.length}: ${target.artist} — ${target.album}...`);
+        showStorageAlert(`Enriching ${i + 1}/${candidates.length}: ${target.artist} — ${target.album} (Pause/Cancel available)`);
         const query = target.barcode || `${target.artist} - ${target.album}`;
         try {
           const res = await fetchMusicBrainzReleases(query, null, 3);
+          processedCount++;
           if (res.rateLimited) {
             rateLimitedCount++;
-            await new Promise(r => setTimeout(r, 1500));
+            showStorageAlert(`Rate-limited on ${i + 1}/${candidates.length} — backing off 2s...`);
+            await new Promise(r => setTimeout(r, 2000));
             continue;
           }
           if (res.releases && res.releases.length > 0) {
@@ -1175,20 +1256,26 @@
         } catch {
           // Continue through remaining albums
         }
-        // Respect MusicBrainz ~1 req/sec rate guidance
+
+        if (await waitWhilePausedOrCheckCancel()) break;
+
         if (i < candidates.length - 1) {
-          await new Promise(r => setTimeout(r, 1100));
+          await new Promise(r => setTimeout(r, 1250));
         }
       }
 
       saveCDs();
       render();
+      const wasCancelled = isBatchCancelled;
       isBatchEnriching = false;
-      if (btn) btn.disabled = false;
+      isBatchPaused = false;
+      isBatchCancelled = false;
+      syncBatchControls();
 
+      const statusPrefix = wasCancelled ? 'Cancelled' : 'Finished';
       const summary = rateLimitedCount > 0
-        ? `Updated ${updatedCount} of ${candidates.length} album(s) (${rateLimitedCount} hit MusicBrainz rate limits — run again to finish remaining).`
-        : `Updated ${updatedCount} of ${candidates.length} album(s) with missing metadata.`;
+        ? `${statusPrefix}: updated ${updatedCount} of ${processedCount}/${candidates.length} album(s) (${rateLimitedCount} rate-limited — export JSON anytime for backup).`
+        : `${statusPrefix}: updated ${updatedCount} of ${processedCount}/${candidates.length} album(s) with missing metadata.`;
       showStorageAlert(summary);
     }
 
@@ -1333,7 +1420,7 @@
 
     function csvCell(v) {
       let s = String(v ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) {
+      if (/^[\s\t\r]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) {
         s = "'" + s;
       }
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -1422,7 +1509,7 @@
               const ok = confirm(`Importing JSON will replace your current ${cds.length} album(s) with ${validItems.length} imported record(s). Continue?`);
               if (!ok) return;
             }
-            cds = validItems.map(normalizeCDRecord);
+            cds = deduplicateRecords(validItems);
             saveCDs();
             render();
           } catch (err) {
@@ -1466,8 +1553,11 @@
           const discs = parseDiscsFromText(discsText, changer, slotRaw);
           const tracks = (r[idxTracks] || '').split(/\n|\|/).map(t => t.trim()).filter(Boolean);
 
+          const existingIds = new Set(cds.map(c => c.id));
+          let freshCsvId = generateId();
+          while (existingIds.has(freshCsvId)) freshCsvId = generateId();
           cds.push(normalizeCDRecord({
-            id: generateId(),
+            id: freshCsvId,
             artist: artist || 'Unknown Artist',
             album: album || 'Untitled Album',
             type,
@@ -1545,6 +1635,21 @@
     });
 
     document.getElementById('fill-missing-btn').addEventListener('click', fillMissingMetadataForCollection);
+    document.getElementById('pause-enrich-btn').addEventListener('click', () => {
+      if (!isBatchEnriching) return;
+      isBatchPaused = !isBatchPaused;
+      syncBatchControls();
+      if (isBatchPaused) {
+        showStorageAlert('Batch metadata enrichment paused — click Resume to continue or Cancel to stop and save progress.');
+      }
+    });
+    document.getElementById('cancel-enrich-btn').addEventListener('click', () => {
+      if (!isBatchEnriching) return;
+      isBatchCancelled = true;
+      isBatchPaused = false;
+      syncBatchControls();
+      showStorageAlert('Cancelling batch enrichment...');
+    });
     document.getElementById('meta-picker-search-btn').addEventListener('click', () => {
       runMetaPickerSearch(document.getElementById('meta-picker-query').value);
     });
